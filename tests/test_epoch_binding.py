@@ -249,15 +249,13 @@ def test_end_to_end_the_binding_timestamp_covers_the_qualified_verdict(tmp_path)
     e0 = led.seal_epoch()
     q = AnchorQueue(("https://freetsa.org/tsr",))
     q.enqueue(e0.epoch_id, e0.epoch_hash())
-    a0 = q.flush(timeout=30)
-    assert a0 and a0.ok
+    a0 = _flush_or_skip(q)
     led.attach_anchor(a0)
 
     _append(led)
     e1 = led.seal_epoch()
     q.enqueue(e1.epoch_id, e1.epoch_hash())
-    a1 = q.flush(timeout=30)
-    assert a1 and a1.ok
+    a1 = _flush_or_skip(q)
     led.attach_anchor(a1)
     assert led.verify() == []
 
@@ -284,6 +282,22 @@ def test_end_to_end_the_binding_timestamp_covers_the_qualified_verdict(tmp_path)
 # ---------------------------------------------------------------------------
 # 支撑件
 # ---------------------------------------------------------------------------
+
+def _flush_or_skip(q):
+    """FreeTSA 不可用时跳过，与 test_network.py 的约定一致。
+
+    这条测试不能像 test_network.py 那样换一家 TSA：后半段要用
+    fixtures/freetsa_ca.pem 验整个披露包，换家就没有对应的信任根。
+    以前这里直接 assert，于是 FreeTSA 一宕机（2026-12-07 起先拒签、
+    后报 HTTP 500）整个 nightly 就连红，红的原因却和本库无关。
+    """
+    a = q.flush(timeout=30)
+    if a is None or not a.ok:
+        last = q.anchors[-1] if q.anchors else None
+        why = (last.error or last.status) if last else "无返回"
+        pytest.skip(f"https://freetsa.org/tsr 当前不可用：{why}")
+    return a
+
 
 @dataclasses.dataclass(frozen=True)
 class _FakeAnchor:
