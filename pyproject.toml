@@ -1,14 +1,15 @@
 [build-system]
-# setuptools-scm 而不是 hatch-vcs：构建后端已经是 setuptools，换后端
-# 是为了一个版本号去动打包方式，不划算。
+# setuptools-scm rather than hatch-vcs: the build backend is already setuptools, and
+# switching backends just for a version number is not worth it.
 requires = ["setuptools>=68", "setuptools-scm>=8"]
 build-backend = "setuptools.build_meta"
 
 [project]
 name = "tg-attest"
-# 版本号唯一来源是 git tag。原来 pyproject / __version__ / CHANGELOG
-# 三处各写一遍靠人盯着对齐——那种约定迟早会漂，而一个讲「记录必须
-# 和事实一致」的库，自己的版本号对不上是很难解释的。
+# The git tag is the only source of the version. It used to be written in three places
+# (pyproject, __version__, CHANGELOG) and kept in step by hand. That drifts sooner or later,
+# and a library about records matching the facts cannot easily explain a version that
+# does not match itself.
 dynamic = ["version"]
 description = "Tamper-evident decision records for AI systems, anchored to RFC 3161 timestamps."
 readme = "README.md"
@@ -21,6 +22,7 @@ classifiers = [
     "Development Status :: 3 - Alpha",
     "Intended Audience :: Developers",
     "Intended Audience :: Legal Industry",
+    "Natural Language :: English",
     "Programming Language :: Python :: 3.11",
     "Programming Language :: Python :: 3.12",
     "Programming Language :: Python :: 3.13",
@@ -29,18 +31,21 @@ classifiers = [
     "Typing :: Typed",
 ]
 
-# 核心零依赖，刻意为之。写入路径跑在生产决策热路径上，不能因为一个
-# crypto 库的版本冲突拖垮部署；而且合规软件被采购时会审依赖树。
-# 这一行为空是本项目的产品特性，不是还没来得及填。
+# Zero core dependencies, on purpose. The write path runs on the production decision hot
+# path and must not break a deployment over a crypto library version conflict; compliance
+# software also has its dependency tree reviewed at procurement. This line being empty is a
+# feature of the product, not something not yet filled in.
 dependencies = []
 
 [project.optional-dependencies]
-# 验证路径。跑在审计侧或离线任务里，允许有依赖。
-# CMS 验签与 X.509 链校验一律交给这两个库，不手写。
+# Verification path. Runs on the auditor's side or in offline jobs, so dependencies are fine.
+# CMS signature checks and X.509 chain validation are always left to these two libraries,
+# never hand-written.
 tsa = ["asn1crypto>=1.5", "cryptography>=41"]
-# EU 可信列表快照构建。只在离线构建阶段用，绝不进写入路径。
-# lxml 只承担一件事：排除式 c14n。签名运算全部交给 cryptography。
-# 自己实现 c14n 是本功能最容易出错的地方，而它算密码学的一部分。
+# EU trusted list snapshot build. Used only in the offline build step, never on the write
+# path. lxml does exactly one thing: exclusive c14n. All signature operations go to
+# cryptography. Implementing c14n ourselves is the easiest place to get this feature wrong,
+# and it counts as part of the cryptography.
 eutl = ["asn1crypto>=1.5", "cryptography>=41", "lxml>=5.0"]
 dev = ["pytest>=7.4", "ruff>=0.6", "mutmut>=3.2"]
 
@@ -50,9 +55,10 @@ Source = "https://github.com/lizhuojunx86/tg-attest"
 Issues = "https://github.com/lizhuojunx86/tg-attest/issues"
 
 [tool.setuptools_scm]
-# 只从 tag 推导，不写版本文件进源码树——写文件等于又多了一个可能漂的副本。
-# 打了 tag 的提交得到干净版本号（0.1.0），tag 之后的提交得到
-# 0.1.1.dev3+g<sha>，一眼能看出装的不是发布版。
+# Derived from the tag only; no version file is written into the source tree, because a
+# file would be one more copy that can drift. A tagged commit gets a clean version (0.1.0);
+# commits after the tag get 0.1.1.dev3+g<sha>, so it is obvious the install is not a
+# release.
 version_scheme = "guess-next-dev"
 local_scheme = "node-and-date"
 
@@ -64,40 +70,44 @@ tg_attest = ["py.typed"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-# 打网络的测试默认不跑。CI 的 nightly job 用 -m network 单独跑。
+# Tests that hit the network do not run by default. The nightly CI job runs them with
+# -m network.
 addopts = "-m 'not network' --strict-markers"
 markers = [
-    "network: 真实调用外部 TSA，需要联网（默认 deselect）",
+    "network: calls a live external TSA and needs network access (deselected by default)",
 ]
 
 [tool.ruff]
 line-length = 100
 src = ["src", "tests"]
 target-version = "py311"
-# 参考实现原样保留，不参与 lint——它的价值在于「这份代码跑通过」，
-# 按今天的风格改一遍只会让它和当初验证过的那份对不上。
+# The reference implementation is kept as is and not linted. Its value is that this exact
+# code ran; restyling it would make it differ from the version that was verified.
 extend-exclude = ["reference"]
 
 [tool.ruff.lint]
-# 刻意不开 UP（pyupgrade）。它想把 timezone.utc 改成 UTC、把
-# typing.Iterable 换成 collections.abc —— 都是对的，但改的是从参考实现
-# 逐行搬过来的代码，为一个别名去动它不划算。E/F/W/I/B 管的是真问题。
+# UP (pyupgrade) is deliberately off. It wants timezone.utc -> UTC and typing.Iterable ->
+# collections.abc. Both are right, but they would touch code carried over line by line from
+# the reference implementation, which is not worth it for an alias. E/F/W/I/B catch real
+# problems.
 select = ["E", "F", "W", "I", "B"]
 ignore = [
-    "E741",   # _node(l, r) 里的 l/r 是左右子节点，改名反而不好读
-    "E501",   # 注释里有中文，宽度按显示宽度算不准，line-length 只作软约束
+    "E741",   # l/r in _node(l, r) are the left/right children; renaming them reads worse
+    "E501",   # comments contain CJK, whose display width ruff cannot measure; line-length is soft
 ]
 
 [tool.ruff.lint.per-file-ignores]
-# conftest.py 必须在 import tg_attest 之前动 sys.path（否则变异测试跑的是
-# 原始代码而不是变异体，见文件里的注释），这就必然要求 import 不在顶部。
+# conftest.py must change sys.path before importing tg_attest (otherwise mutation testing
+# runs the original code instead of the mutant; see the comment in that file), so its
+# imports cannot all be at the top.
 "tests/conftest.py" = ["E402"]
 
 [tool.mutmut]
-# 变异测试。行覆盖率对这个库没有意义——上一轮那三个 fail-open 在
-# 100% 行覆盖下全是绿的。真正要问的是「代码写错时测试会不会失败」。
+# Mutation testing. Line coverage means little for this library: the three fail-open bugs
+# from the earlier round were all green at 100% line coverage. The real question is whether
+# the tests fail when the code is wrong.
 #
-# source_paths 指整个包而不是单独两个文件：mutmut 会把 source_paths
-# 复制进 mutants/ 再在那里跑测试，只复制两个文件的话包是残的，
-# import tg_attest.anchor 直接就挂了。
+# source_paths names the whole package rather than two files: mutmut copies source_paths
+# into mutants/ and runs the tests there, and with only two files copied the package is
+# incomplete and import tg_attest.anchor fails outright.
 source_paths = ["src/tg_attest"]
