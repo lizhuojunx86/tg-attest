@@ -61,6 +61,8 @@ verification are untouched.
 
 - `CONTRIBUTING.md`, `CODE_OF_CONDUCT.md` (Contributor Covenant 2.1), and issue and pull
   request templates.
+- Contributions are accepted under the Developer Certificate of Origin: every commit in a
+  pull request carries a `Signed-off-by` line.
 - `tests/test_no_cjk.py` fails if a CJK character (U+4E00 to U+9FFF) appears in a string
   literal under `src/tg_attest/`, or anywhere in `README.md`, `CHANGELOG.md` or `docs/`.
   The migration table below is the one exempt block.

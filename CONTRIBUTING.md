@@ -13,9 +13,12 @@ Thanks for taking a look. This is a single-maintainer project, so this page is s
 
 ## Code changes
 
-Please open an issue before writing code, so we can agree on the approach first. Copyright in
-this project is held by one person, so pull requests can only be merged once a contributor
-licence agreement is in place. Until then, an issue is the most useful way to contribute.
+Please open an issue before writing code, so we can agree on the approach first.
+
+Every commit in a pull request needs a `Signed-off-by` line certifying the
+[Developer Certificate of Origin](https://developercertificate.org/). `git commit -s` adds it.
+Signing off confirms that you have the right to submit the change under this project's licence
+(Apache-2.0).
 
 ## Working on the code
 
