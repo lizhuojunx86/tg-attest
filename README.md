@@ -171,7 +171,7 @@ The verify path runs in an auditor's hands or a nightly job, so it's allowed dep
 
 ## Licence
 
-Apache-2.0. Copyright held by Zhuojun Li.
+Apache-2.0. Copyright Zhuojun Li and contributors.
 
 ## Status
 
