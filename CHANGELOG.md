@@ -6,90 +6,208 @@ may break the API.
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-16
+
+All program output is now in English: verification check names, the text and `--json`
+output of the CLI, argparse help, and every error and exception message. This release
+changes strings only. Canonicalization, the hash chain, the Merkle tree and timestamp
+verification are untouched.
+
+### Breaking changes
+
+- **The ten verification check names changed.** They are the entries of
+  `BUNDLE_REQUIRED_CHECKS` and `TOKEN_REQUIRED_CHECKS`, the keys of `checks` and the
+  entries of `missing` in `cli --json` output, and the lines of the text output. Code that
+  looks a check up by name needs the new names; see the migration table below.
+- **The `attestations` keys changed.** Same table.
+- **Text output wording changed.** The verdict line is `PASS` or `FAIL`. Qualified status
+  reads `yes`, `no` or `not checked`. A required check that did not run is shown as
+  `required check did not run`. The signing time line is `TSA signing time:`, and the
+  conclusion reads `Conclusion: this record existed in exactly this form before <time>.`
+  The three header lines now read `Decision seq=… decided at …`, `actor … model …` and
+  `evidence: N, gates: N`.
+- **All message text is English.** This covers `errors` in verification results, problems
+  returned by `Ledger.verify()`, `ProfileViolation`, `ValueError` and `TypeError`
+  messages, `Anchor.qualified_reason`, write-time check errors, and the `unavailable` and
+  `warnings` text in newly built EUTL snapshots. If your code matches on message text,
+  match on the exception type or on structured fields instead.
+- **Newly exported bundles carry English explanatory text** in the `_verify` block
+  (`note`, `warning`, `binding`) and in `eutl_attestation` (`reason`,
+  `_not_covered_by_timestamp`). None of these fields is hashed or signed.
+
+### Not changed
+
+- Records and disclosure bundles written by 0.2.x verify under 0.3.0 with the same result.
+  None of the changed strings is part of hashed or signed content: check names, messages and
+  the `_verify` block sit outside `record_hash`, the Merkle tree and `epoch_hash`, and
+  `qualified_reason` was already excluded from `AnchorAttestation` so that wording could
+  change. The pinned-hash test
+  `test_an_epoch_without_an_attestation_hashes_exactly_as_it_did_before` and the shipped
+  0.1.0-era bundle in `examples/verify-me/` both pass unchanged.
+- During this release, bundles exported by 0.2.2 (plain, with an eIDAS attestation, with a
+  binding epoch, and unanchored) were verified by both 0.2.2 and 0.3.0 with identical
+  results, and an AST comparison against 0.2.2 with all string constants masked showed no
+  other code change.
+- The committed bundles in `examples/verify-me/` and `fixtures/` are unchanged byte for
+  byte. Their `_verify.note` predates this release and is still in Chinese; it is outside
+  every hash and signature.
+
+### Added
+
+- `CONTRIBUTING.md`, `CODE_OF_CONDUCT.md` (Contributor Covenant 2.1), and issue and pull
+  request templates.
+- `tests/test_no_cjk.py` fails if a CJK character (U+4E00 to U+9FFF) appears in a string
+  literal under `src/tg_attest/`, or anywhere in `README.md`, `CHANGELOG.md` or `docs/`.
+  The migration table below is the one exempt block.
+
+### Migration table
+
+Check names. At bundle level, each token check name carries the `timestamp/` prefix.
+
+<!-- cjk-allowed:begin -->
+| 0.2.x | 0.3.0 |
+|---|---|
+| `记录内容哈希自洽` | `record content hash is self-consistent` |
+| `记录满足所声明的完整性档案` | `record satisfies its declared integrity profile` |
+| `Merkle 包含证明有效` | `Merkle inclusion proof is valid` |
+| `时间戳/` (prefix) | `timestamp/` (prefix) |
+| `eContentType 为 id-ct-TSTInfo` | `eContentType is id-ct-TSTInfo` |
+| `messageImprint 匹配 epoch_hash` | `messageImprint matches epoch_hash` |
+| `EKU 仅含 timeStamping` | `EKU contains only timeStamping` |
+| `EKU 扩展为 critical` | `EKU extension is critical` |
+| `signedAttrs.message-digest 匹配内容` | `signedAttrs.message-digest matches content` |
+| `TSA 签名有效` | `TSA signature is valid` |
+| `证书链至可信根` | `certificate chains to a trusted root` |
+
+`attestations` keys:
+
+| 0.2.x | 0.3.0 |
+|---|---|
+| `eIDAS 合格状态（记录方声明，未经本工具验证）` | `eIDAS qualified status (declared by the record keeper, not verified by this tool)` |
+| `eIDAS 合格状态（已被下一个 epoch 的时间戳覆盖）` | `eIDAS qualified status (covered by the next epoch's timestamp)` |
+| `⚠ 绑定校验` | `⚠ binding check` |
+| `eIDAS 合格状态（用你提供的快照独立复算）` (`cli --eutl`) | `eIDAS qualified status (recomputed from your snapshot)` |
+| `⚠ 声明与复算不一致` (`cli --eutl`) | `⚠ declared status differs from recomputed status` |
+
+Text output:
+
+| 0.2.x | 0.3.0 |
+|---|---|
+| `通过` / `失败` | `PASS` / `FAIL` |
+| `是` / `否` / `未查` | `yes` / `no` / `not checked` |
+| `必需检查未执行` | `required check did not run` |
+| `TSA 签名时间：` | `TSA signing time:` |
+| `结论：该记录在 <time> 之前即以此形态存在。` | `Conclusion: this record existed in exactly this form before <time>.` |
+<!-- cjk-allowed:end -->
+
 ## [0.2.2] - 2026-09-16
 
 ### Added
 
-- **锚定判定绑进哈希链（issue #3）。** `Ledger.attach_anchor()` 把一次锚定的结果
-  回写进对应 epoch，并把它的 eIDAS 合格判定排队；下一次 `seal_epoch()` 把判定写进
-  **下一个** epoch 的被哈希体，于是它随下一次锚定的时间戳一起被覆盖。改动判定的
-  任何一个字段，下一个 epoch 的时间戳就验不过。
+- **Anchoring verdicts are bound into the hash chain (issue #3).** `Ledger.attach_anchor()`
+  writes the result of an anchoring back into its epoch and queues its eIDAS qualified-status
+  verdict. The next `seal_epoch()` writes the verdict into the hashed content of the **next**
+  epoch, so it is covered by the next anchoring's timestamp. Changing any field of the verdict
+  makes the next epoch's timestamp fail verification.
 
-  为什么必须往后挪一格而不是就地写：判定要拿到 token（TSA 签名证书在里面）之后
-  才算得出来，而 `epoch_hash` 是**被盖戳的输入**。就地回写会让刚取回的时间戳当场
-  失效——`tsa_token` 受同一条约束，本项目在那上面已经踩过一次。
+  Why it moves one epoch later instead of being written in place: the verdict can only be
+  worked out once the token (which carries the TSA signing certificate) is back, and
+  `epoch_hash` is the **input that gets stamped**. Writing to it afterwards would invalidate
+  the timestamp just received. `tsa_token` is under the same constraint, and this project has
+  already been caught by it once.
 
-  - 新增 `AnchorAttestation`，除判定本身还钉着 `anchored_hash`、`token_sha256`、
-    `eutl_snapshot_sha256`。只写 `epoch_id` 不够：判定说的是「那个 token 的签发者
-    当时合格」，不指明是哪个 token，换一个再声明一次同样说得通。
-  - `Ledger.verify()` 校验判定确实指向上一个 epoch 的实际哈希与实际存着的 token。
-    否则被哈希保护的只是一段改不动的自由文本，而不是关于这条链的陈述。
-  - `Ledger.unbound_anchor_count()` —— 判定已做出但尚未被任何 epoch 哈希覆盖的条数。
-    账本永远至少有一条悬空（最后那次），这是结构固有性质，必须可见。
-  - `export_bundle(..., include_binding=True)` 带上绑定 epoch 及其 token，
-    审计方才能自己验这条判定；判定尚未被覆盖时直接报错，不会悄悄导出一个
-    让人以为受保护而其实没有的包。默认不带，多一个 token 多几 KB。
-  - `verify_bundle` 校验绑定，结果进 `attestations`，**不进** `BUNDLE_REQUIRED_CHECKS`
-    ——是否合格是法律分类，不该决定披露包在技术上是否有效。
-  - `examples/e2e.py` 改用 `attach_anchor`，不再直接动 `Ledger._epochs`。
+  - New `AnchorAttestation`. Besides the verdict it pins `anchored_hash`, `token_sha256` and
+    `eutl_snapshot_sha256`. `epoch_id` alone is not enough: the verdict says "the issuer of
+    that token was qualified at the time", and without naming the token, the same claim could
+    be made again about a different one.
+  - `Ledger.verify()` checks that the verdict points at the actual hash of the previous epoch
+    and at the token actually stored there. Otherwise the hash would protect a piece of free
+    text that cannot be changed, not a statement about this chain.
+  - `Ledger.unbound_anchor_count()`: the number of verdicts made but not yet covered by any
+    epoch hash. A ledger always has at least one (the most recent). That is inherent in the
+    structure and has to be visible.
+  - `export_bundle(..., include_binding=True)` includes the binding epoch and its token, so an
+    auditor can verify the verdict themselves. If the verdict is not yet covered it raises,
+    rather than quietly exporting a bundle that looks protected and is not. Off by default;
+    each extra token adds a few KB.
+  - `verify_bundle` checks the binding. The result goes into `attestations` and **not** into
+    `BUNDLE_REQUIRED_CHECKS`: whether a TSA is qualified is a legal classification and should
+    not decide whether a disclosure bundle is technically valid.
+  - `examples/e2e.py` uses `attach_anchor` instead of touching `Ledger._epochs` directly.
 
-  **向后兼容**：判定为 `None` 时整个键不出现在被哈希的字典里。`verify_bundle` 是拿
-  披露包里的 epoch 字典去构造 `EpochSeal` 的，新字段一旦带默认值参与哈希，0.1.0
-  时代那些不含此键的包会被补上一个 null、哈希改变，**每一个已发出的披露包当场
-  失效**。仓库里那份 0.1.0 披露包仍然验得过，有专门的测试盯着这一点。
-  反过来，判定存在却被删掉是查得出来的。
+  **Backward compatibility**: when there is no verdict, the key is absent from the hashed
+  dictionary altogether. `verify_bundle` builds an `EpochSeal` from the epoch dictionary in the
+  bundle. Had the new field taken part in the hash with a default value, bundles from 0.1.0,
+  which lack the key, would have gained a null, their hash would have changed, and **every
+  bundle already issued would have stopped verifying**. The 0.1.0 bundle in this repository
+  still verifies, and a dedicated test watches for that. In the other direction, deleting a
+  verdict that was there is detected.
 
-- **eIDAS 合格状态，在盖戳当时记录（issue #2）。** `anchor_hash()` / `AnchorQueue`
-  接受一份 EU 可信列表快照，判定这家 TSA 在 `genTime` 那一刻是否为合格时间戳服务，
-  结果写进 `Anchor.tsa_qualified` / `eutl_ref` / `qualified_checked_at` /
-  `qualified_reason`。三个字段此前只有定义，从未被填过。
+- **eIDAS qualified status, recorded at stamping time (issue #2).** `anchor_hash()` and
+  `AnchorQueue` accept an EU trusted list snapshot and determine whether the TSA was a
+  qualified time-stamping service at the moment of `genTime`. The result goes into
+  `Anchor.tsa_qualified`, `eutl_ref`, `qualified_checked_at` and `qualified_reason`. These
+  fields had been defined but never filled.
 
-  为什么是盖戳当时：合格资质会被暂停、撤销，TSP 每轮换一次密钥就是列表里一条
-  状态时间线独立的新条目。同一个问题在不同时刻问会得到不同答案，而只有盖戳那一刻
-  的答案是对的。这是本库自己的 point-in-time 命题出现在它的信任根上。
+  Why at stamping time: qualified status can be suspended or withdrawn, and each time a TSP
+  rotates a key, the list gains a new entry with its own status history. The same question
+  asked at different times gets different answers, and only the answer at the moment of
+  stamping is right. This is the library's own point-in-time argument, applied to its trust
+  root.
 
-  - `tg_attest.eutl` —— 查询，**零依赖**，跑在写入路径上，已纳入
-    `test_zero_deps.py` 的静态检查范围。判定不发网络请求。
-  - `tg_attest.eutl_build` —— 快照构建，需要新的 `[eutl]` 额外依赖
-    （`lxml`，只用来做排除式 c14n）。`python -m tg_attest.eutl_build -o snap.json`。
-  - 判定实现 ETSI TS 119 615 V1.3.1 第 4.6/4.7 节，逐条对应条款，见
-    [`docs/eutl.md`](docs/eutl.md)。
-  - 信任根是 OJ C/2026/1944 公布的 6 个证书摘要，钉在代码里。选择钉摘要而不是
-    钉证书，是为了让信任根小到能用眼睛和官方公报核对。
-  - `export_bundle(..., anchor=a)` 把声明写进披露包；`verify_bundle` 如实转述但
-    **不**纳入必需检查清单；`cli --eutl` 用审计方自己的快照独立复算并报告不一致。
+  - `tg_attest.eutl`: the lookup. **Zero dependencies**, runs on the write path, and is
+    covered by the static checks in `test_zero_deps.py`. The lookup makes no network request.
+  - `tg_attest.eutl_build`: builds the snapshot. Needs the new `[eutl]` extra (`lxml`, used
+    only for exclusive c14n). `python -m tg_attest.eutl_build -o snap.json`.
+  - The decision procedure implements ETSI TS 119 615 V1.3.1 clauses 4.6 and 4.7, step by
+    step; see [`docs/eutl.md`](docs/eutl.md).
+  - The trust root is the 6 certificate digests published in OJ C/2026/1944, pinned in the
+    code. Digests rather than certificates, so the trust root is small enough to check by eye
+    against the Official Journal.
+  - `export_bundle(..., anchor=a)` writes the declaration into the disclosure bundle.
+    `verify_bundle` reports it as declared but does **not** add it to the required checks.
+    `cli --eutl` recomputes it independently with the auditor's own snapshot and reports any
+    difference.
 
-  三值语义与 `verified_at_write` 一致：`None` 是"没查"，不是"不合格"。把一次网络
-  故障固化成法律结论是这个功能最危险的失败方式——爱尔兰在实测构建中确实取不到。
+  The three values match `verified_at_write`: `None` means "not checked", not "not
+  qualified". Turning a network failure into a legal conclusion is the most dangerous way
+  for this feature to fail, and Ireland's list really was unreachable in a measured build.
 
 ### Fixed
 
-- **enveloped-signature 变换吃掉了 Signature 后面的文本节点。** 该变换省略的是
-  Signature 元素及其子树，不包括紧跟其后的文本；`lxml` 的 `remove()` 连 `tail`
-  一起删。签名者把换行放在 `Signature.tail` 上的列表（荷兰）因此摘要对不上、
-  验签失败，而放在前一个兄弟节点 `tail` 上的（德国、奥地利）删不删都一样。
-  同一份代码在一部分成员国上静默失败，症状看起来像对方列表有问题。
-  回归测试 `test_the_enveloped_transform_must_not_eat_the_tail` 覆盖三种 tail 形态，
-  已验证把修复退回原状时该测试失败。
+- **The enveloped-signature transform removed the text node after Signature.** The transform
+  omits the Signature element and its subtree, not the text that follows it; `lxml`'s
+  `remove()` deletes the `tail` as well. Lists whose signer put the newline on
+  `Signature.tail` (the Netherlands) therefore failed the digest and the signature check,
+  while lists that put it on the preceding sibling's `tail` (Germany, Austria) were
+  unaffected. The same code failed silently for some Member States, and the symptom looked
+  like a problem with their list. The regression test
+  `test_the_enveloped_transform_must_not_eat_the_tail` covers three tail shapes, and was
+  confirmed to fail when the fix is reverted.
 
 ### Changed
 
-- `cli --json` 的输出多了一个 `attestations` 键。它与 `checks` 分开，**不**参与
-  `ok` 的计算：合格状态不受时间戳保护，性质与其余检查不同；而且「是否合格」是
-  法律分类，不该成为技术验证的通过条件——用非合格 TSA 的包在技术上完全有效，
-  只是举证责任在出具方那边。严格按键集合解析 `--json` 的调用方需要跟一下。
+- `cli --json` output gains an `attestations` key. It is kept apart from `checks` and does
+  **not** count towards `ok`: qualified status is not protected by the timestamp, unlike every
+  other check, and whether a TSA is qualified is a legal classification that should not be a
+  condition for technical validity. A bundle stamped by a non-qualified TSA is fully valid;
+  the burden of proof simply stays with the party that issued it. Callers that parse
+  `--json` against a fixed set of keys need to follow.
 
 ### Known gaps
 
-诚实记下，不当作已解决：
+Recorded honestly, not treated as solved:
 
-- 最后一次锚定的判定永远悬空——还没有下一个 epoch 去哈希它。结构固有，
-  由 `Ledger.unbound_anchor_count()` 报出。不调用 `attach_anchor` 的用法同样
-  不受保护，那时判定仍只是一项声明。
-- 可信列表没有官方历史归档，审计方用今天的快照复算，与包内声明不一致时无法区分
-  "资质变了"与"声明不实"。
-- TS 119 615 PRO-4.7.4-06 的双重判定本实现只做一次；证书无 `C=` 时降级为全表扫描。
-  两处都是对规范的有意偏离，写在 `docs/eutl.md` 里而不是藏在实现里。
+- The verdict from the most recent anchoring is always unbound, because there is no next
+  epoch to hash it yet. This is inherent in the structure and reported by
+  `Ledger.unbound_anchor_count()`. Usage that never calls `attach_anchor` is not protected
+  either; there the verdict remains a declaration.
+- There is no official historical archive of the trusted lists. When an auditor recomputes
+  with today's snapshot and the result differs from the bundle's declaration, "the status
+  changed" cannot be told apart from "the declaration is false".
+- The double evaluation in TS 119 615 PRO-4.7.4-06 is done only once, and a certificate with
+  no `C=` falls back to scanning all lists. Both are deliberate deviations from the
+  specification, written down in `docs/eutl.md` rather than hidden in the code.
 
 ### Documentation corrections
 
@@ -201,18 +319,18 @@ evidence that should have been rejected.
   `all(checks.values())`; when token parsing raised, no timestamp checks were produced and
   `all()` over the two surviving record-level checks returned `True`. `all({})` is also `True`.
   Demonstrated with a real DigiCert bundle verified against an unrelated FreeTSA root: the CLI
-  printed 通过 and exited 0. Replaced with the static required-checks list; a missing entry is
+  printed its pass verdict and exited 0. Replaced with the static required-checks list; a missing entry is
   now a failure, and any recorded error forces failure.
 - **Two of the three default TSAs never had their signatures verified.** DigiCert and Sectigo
   sign with `rsassa_pkcs1v15`, whose OID does not bind a hash, so
   `si["signature_algorithm"].hash_algo` raised `ValueError` before the signature check ran.
-  Combined with the defect above, the result was 通过. Now falls back to
+  Combined with the defect above, the result was a pass. Now falls back to
   `SignerInfo.digestAlgorithm` per RFC 5652 §5.3.
 - **Signing-certificate validity was not checked at genTime.** `_chain_ok` validated each
   issuer's window but never the leaf's, so a timestamp generated before its certificate was
   issued, or after it expired, was accepted. RFC 3161 §2.4.1 requires it.
 - **Unknown digest algorithms defaulted to SHA-256.** `_HASH.get(algo, hashes.SHA256)` turned
-  "I don't recognise this" into "assume SHA-256". Now rejects.
+  "I don't recognize this" into "assume SHA-256". Now rejects.
 - **Signer lookup fell back to the first certificate.** When `SignerInfo.sid` matched nothing,
   verification proceeded against `certs[0]` — a certificate the signer never claimed. The
   lookup also compared serial numbers alone, which are unique only per issuer. Now compares
@@ -233,7 +351,7 @@ Also fixed, outside the verification path:
 - `export_bundle` silently wrote bundles with no timestamp — permanently unverifiable, with no
   warning at export time. Now raises unless `allow_unanchored=True`.
 - `export_bundle` used `json.dump(..., default=str)`, which would silently stringify an
-  unserialisable value and produce a bundle whose content no longer matched its hash. The
+  unserializable value and produce a bundle whose content no longer matched its hash. The
   symptom would have been a hash mismatch months later. Removed.
 - `Ledger.verify()` did not check epoch coverage, so a gap between epochs left records covered
   by no Merkle root and therefore anchored by nothing.
@@ -265,5 +383,7 @@ Five claims in the README were corrected in the direction of claiming less. See
 - "uses nothing but the standard library" — requires nothing but; will use `asn1crypto` for the
   write-time check if it is already installed.
 
-[Unreleased]: https://github.com/lizhuojunx86/tg-attest/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/lizhuojunx86/tg-attest/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/lizhuojunx86/tg-attest/compare/v0.2.2...v0.3.0
+[0.2.2]: https://github.com/lizhuojunx86/tg-attest/compare/v0.1.0...v0.2.2
 [0.1.0]: https://github.com/lizhuojunx86/tg-attest/releases/tag/v0.1.0
