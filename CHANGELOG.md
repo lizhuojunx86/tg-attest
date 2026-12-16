@@ -60,6 +60,16 @@ verification are untouched.
   literal under `src/tg_attest/`, or anywhere in `README.md`, `CHANGELOG.md` or `docs/`.
   The migration table below is the one exempt block.
 
+### Documentation corrections
+
+- `docs/claims-evidence.md` row 7 gave the shipped bundle as 8382 bytes. That is the size of
+  `reference/decision_0000.json`; the copies in `fixtures/` and `examples/verify-me/` are 8410
+  bytes. The README claim ("8 KB") still holds.
+- The README sample output is re-pasted from a real run and now includes the signer line,
+  which the earlier paste had left out.
+- Dates in the README are written in ISO 8601, and existing English text follows Canadian
+  spelling (-ize, "licence" as a noun).
+
 ### Migration table
 
 Check names. At bundle level, each token check name carries the `timestamp/` prefix.

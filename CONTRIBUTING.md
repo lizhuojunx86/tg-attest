@@ -28,7 +28,8 @@ $ ruff check src tests
 
 A few rules the test suite enforces:
 
-- The write path (`record.py`, `anchor.py`, `eutl.py`) uses the standard library only.
+- The write path (`record.py`, `anchor.py`, `eutl.py`) requires nothing outside the standard
+  library.
 - Cryptography is never hand-written. Signature and certificate checks go through
   `cryptography` and `asn1crypto`.
 - Nothing that was hashed may contain its own hash result.

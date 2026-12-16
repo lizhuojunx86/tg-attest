@@ -95,7 +95,7 @@ Two levels. Skipping either one means nothing was verified.
 
 Pinning digests rather than certificates keeps the trust root small enough to check by eye: 6 lines of hex that anyone can compare against the Official Journal.
 
-The signature format is enveloped XAdES. Signature operations are left to `cryptography` (including RSASSA-PSS, which Germany uses), exclusive c14n to `lxml`. This library only enforces the reference and transform shape required by point 3 of the Annex to Commission Implementing Decision (EU) 2025/2164: the `URI=""` Reference has exactly one Transforms element, with exactly two Transform elements, in the order enveloped-signature then exc-c14n. **That shape requirement is not a formality.** Allow an arbitrary transform chain and an attacker can build a signature that covers only a subset of the document. The digest still matches, and the excluded part can be changed at will.
+The signature format is enveloped XAdES. Signature operations are left to `cryptography` (including RSASSA-PSS, which Germany uses), exclusive c14n to `lxml`. This library only enforces the reference and transform shape required by point 3 of the Annex to CID (EU) 2025/2164: the `URI=""` Reference has exactly one Transforms element, with exactly two Transform elements, in the order enveloped-signature then exc-c14n. **That shape requirement is not a formality.** Allow an arbitrary transform chain and an attacker can build a signature that covers only a subset of the document. The digest still matches, and the excluded part can be changed at will.
 
 ## Binding the verdict into the hash chain
 

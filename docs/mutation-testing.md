@@ -114,7 +114,10 @@ text, which is deliberate: pinning full message strings makes every wording impr
 failure without catching a single real defect.
 
 `export_bundle`'s `_verify` block is the exception. It is the auditor-facing contract, so
-`test_verify_block_is_the_auditor_facing_contract` pins its structure and the trust-root warning.
+`test_verify_block_is_the_auditor_facing_contract` pins its structure and the trust-root warning
+in the committed bundle, and since 0.3.0 `test_newly_exported_verify_block_is_in_english` pins the
+wording a freshly exported bundle carries. The mutant counts on this page predate 0.3.0 and were
+not re-measured for it; 0.3.0 changed strings only.
 
 ### Fail-closed — the mutation makes things stricter, or errors out
 
