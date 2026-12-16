@@ -58,23 +58,23 @@ _HASH = {"sha256": hashes.SHA256, "sha384": hashes.SHA384, "sha512": hashes.SHA5
 #
 # 顺序即证明链的顺序，不要随便调。
 TOKEN_REQUIRED_CHECKS = (
-    "eContentType 为 id-ct-TSTInfo",
-    "messageImprint 匹配 epoch_hash",
-    "EKU 仅含 timeStamping",
-    "EKU 扩展为 critical",
-    "signedAttrs.message-digest 匹配内容",
-    "TSA 签名有效",
-    "证书链至可信根",
+    "eContentType is id-ct-TSTInfo",
+    "messageImprint matches epoch_hash",
+    "EKU contains only timeStamping",
+    "EKU extension is critical",
+    "signedAttrs.message-digest matches content",
+    "TSA signature is valid",
+    "certificate chains to a trusted root",
 )
 
 BUNDLE_REQUIRED_CHECKS = (
-    "记录内容哈希自洽",
+    "record content hash is self-consistent",
     # 完整性档案。哈希链证明的是「没被改过」，不是「当初记全了」——
     # 一条 evidence 为空的记录同样能被完美地签名和锚定。这一项把
     # 「字段缺失」从不可见变成一条验证失败。
-    "记录满足所声明的完整性档案",
-    "Merkle 包含证明有效",
-    *(f"时间戳/{c}" for c in TOKEN_REQUIRED_CHECKS),
+    "record satisfies its declared integrity profile",
+    "Merkle inclusion proof is valid",
+    *(f"timestamp/{c}" for c in TOKEN_REQUIRED_CHECKS),
 )
 
 
@@ -108,23 +108,23 @@ class VerifyResult:
         return self
 
     def __str__(self) -> str:
-        lines = [f"{'通过' if self.ok else '失败'}"]
+        lines = [f"{'PASS' if self.ok else 'FAIL'}"]
         for k, v in self.attestations.items():
             q = v.get("tsa_qualified")
-            mark = {True: "是", False: "否", None: "未查"}.get(q, "未查")
-            lines.append(f"  · {k}：{mark}"
-                         + (f"（{v.get('eutl_ref')}）" if v.get("eutl_ref") else ""))
+            mark = {True: "yes", False: "no", None: "not checked"}.get(q, "not checked")
+            lines.append(f"  · {k}: {mark}"
+                         + (f" ({v.get('eutl_ref')})" if v.get("eutl_ref") else ""))
         for k, v in self.checks.items():
             lines.append(f"  {'✓' if v is True else '✗' if v is False else '·'} {k}"
                          + (f" — {v}" if not isinstance(v, bool) else ""))
         for m in self.missing:
             # 没跑到的必需检查要显式列出来。默默不显示，就又变回了
             # 「少一项检查等于少一票反对」的老问题——只不过这次是在人眼里。
-            lines.append(f"  ? {m} — 必需检查未执行")
+            lines.append(f"  ? {m} — required check did not run")
         for e in self.errors:
             lines.append(f"  ! {e}")
         if self.gen_time:
-            lines.append(f"  TSA 签名时间：{self.gen_time}")
+            lines.append(f"  TSA signing time: {self.gen_time}")
         return "\n".join(lines)
 
 
@@ -227,7 +227,7 @@ def verify_token(token_der: bytes, expected_hash: str,
         eci = sd["encap_content_info"]
 
         # 1. 内容类型必须是 TSTInfo，不能是别的被塞进来的东西
-        r.checks["eContentType 为 id-ct-TSTInfo"] = (
+        r.checks["eContentType is id-ct-TSTInfo"] = (
             eci["content_type"].native == "tst_info")
 
         # eContent 必须取原始 DER 字节：signedAttrs 里的 message-digest 是对
@@ -238,7 +238,7 @@ def verify_token(token_der: bytes, expected_hash: str,
 
         # 2. messageImprint 必须等于我们要证明的那个哈希
         imprint = tst["message_imprint"]["hashed_message"].native.hex()
-        r.checks["messageImprint 匹配 epoch_hash"] = (imprint == expected_hash)
+        r.checks["messageImprint matches epoch_hash"] = (imprint == expected_hash)
         gen = tst["gen_time"].native.astimezone(timezone.utc)
         r.gen_time = gen.isoformat()
 
@@ -247,8 +247,9 @@ def verify_token(token_der: bytes, expected_hash: str,
         signer = _find_signer(certs, si["sid"])
         if signer is None:
             r.errors.append(
-                "token 内找不到 SignerInfo.sid 指向的签名证书"
-                "（请求时应设 certReq=True；或 sid 与所附证书不一致）")
+                "the signing certificate referenced by SignerInfo.sid is not in the token"
+                " (request it with certReq=True, or the sid does not match the attached"
+                " certificates)")
             return r.conclude(TOKEN_REQUIRED_CHECKS)
         r.tsa_subject = signer.subject.human_friendly
 
@@ -256,8 +257,8 @@ def verify_token(token_der: bytes, expected_hash: str,
         #    critical、且是唯一的 EKU。这条常被略过，但它正是防止拿一张
         #    普通 TLS 证书来冒充 TSA 的关键。
         only_ts, eku_crit = _eku_status(signer)
-        r.checks["EKU 仅含 timeStamping"] = only_ts
-        r.checks["EKU 扩展为 critical"] = eku_crit
+        r.checks["EKU contains only timeStamping"] = only_ts
+        r.checks["EKU extension is critical"] = eku_crit
 
         # 4. signedAttrs 里的 message-digest 必须等于 eContent 的哈希
         attrs = si["signed_attrs"]
@@ -265,7 +266,7 @@ def verify_token(token_der: bytes, expected_hash: str,
                    if a["type"].native == "message_digest"), None)
         digest_algo = si["digest_algorithm"]["algorithm"].native
         want = hashlib.new(digest_algo, econtent).digest()
-        r.checks["signedAttrs.message-digest 匹配内容"] = (md == want)
+        r.checks["signedAttrs.message-digest matches content"] = (md == want)
 
         # 5. 验签：注意签名覆盖的是 SET OF 重标签后的 signedAttrs，
         #    不是 [0] IMPLICIT 的原始字节。这里错了会静默验不过。
@@ -279,7 +280,7 @@ def verify_token(token_der: bytes, expected_hash: str,
             sig_algo = si["signature_algorithm"].hash_algo
         except ValueError:
             sig_algo = digest_algo
-        r.checks["TSA 签名有效"] = _verify_sig(
+        r.checks["TSA signature is valid"] = _verify_sig(
             _pubkey(signer), si["signature"].native,
             attrs.untag().dump(), sig_algo)
 
@@ -287,16 +288,16 @@ def verify_token(token_der: bytes, expected_hash: str,
         if ca_bundle is None:
             # 不写进 checks。写一个字符串进去等于伪造了一条「跑过了」的记录，
             # 而这一项其实根本没跑。让它作为 missing 出现，结论才是诚实的。
-            r.errors.append("未提供信任根，结论不可用于合规举证")
+            r.errors.append("no trust root supplied; this result cannot be used as compliance evidence")
         else:
             anchors = _load_anchors(ca_bundle)
             if not anchors:
                 # PEM 里一张证书都没解析出来，多半是传错了文件。
                 # 这种情况下 _chain_ok 会一路 return False，但错因是「没有信任根」，
                 # 不是「链验不过」，得说清楚，否则用户会去查错方向。
-                r.errors.append("ca_bundle 里没有解析出任何证书")
+                r.errors.append("no certificate could be parsed from ca_bundle")
             else:
-                r.checks["证书链至可信根"] = _chain_ok(signer, certs, anchors, gen)
+                r.checks["certificate chains to a trusted root"] = _chain_ok(signer, certs, anchors, gen)
     except Exception as e:                       # noqa: BLE001
         r.errors.append(f"{type(e).__name__}: {e}")
     return r.conclude(TOKEN_REQUIRED_CHECKS)
@@ -351,17 +352,17 @@ def verify_bundle(bundle: dict, ca_bundle: bytes | None = None) -> VerifyResult:
     try:
         rec, epoch = bundle["record"], bundle["epoch"]
 
-        r.checks["记录内容哈希自洽"] = (
+        r.checks["record content hash is self-consistent"] = (
             hash_obj(rec) == bundle["record_hash"])
 
         # 记录自称遵循某个完整性档案，档案名参与哈希所以改不动。
         # 这里拿同一套规则离线复核一遍：声明了 eu-ai-act 却没有证据的记录，
         # 密码学上完美无缺，作为证据却是空的。
         pv = profile_violations(rec)
-        r.checks["记录满足所声明的完整性档案"] = not pv
-        r.errors += [f"完整性档案：{v}" for v in pv]
+        r.checks["record satisfies its declared integrity profile"] = not pv
+        r.errors += [f"integrity profile: {v}" for v in pv]
 
-        r.checks["Merkle 包含证明有效"] = verify_inclusion(
+        r.checks["Merkle inclusion proof is valid"] = verify_inclusion(
             bundle["record_hash"], [tuple(p) for p in bundle["proof"]],
             epoch["merkle_root"])
 
@@ -370,17 +371,17 @@ def verify_bundle(bundle: dict, ca_bundle: bytes | None = None) -> VerifyResult:
 
         tok = bundle.get("tsa_token")
         if not tok:
-            r.errors.append("披露包内无时间戳 token，无法证明存在时刻")
+            r.errors.append("the bundle has no timestamp token, so it cannot prove when the record existed")
             return r.conclude(BUNDLE_REQUIRED_CHECKS)
 
         tr = verify_token(base64.b64decode(tok), ehash, ca_bundle)
-        r.checks.update({f"时间戳/{k}": v for k, v in tr.checks.items()})
+        r.checks.update({f"timestamp/{k}": v for k, v in tr.checks.items()})
         r.errors += tr.errors
         r.gen_time, r.tsa_subject = tr.gen_time, tr.tsa_subject
         # 子结果的结论必须被继承，不能只把它的 checks 合进来重算一遍——
         # 那正是旧版本「子结果说失败、父结果算出通过」的来源。
         if not tr.ok and not r.errors:
-            r.errors.append("时间戳校验未通过")
+            r.errors.append("timestamp verification failed")
     except Exception as e:                       # noqa: BLE001
         r.errors.append(f"{type(e).__name__}: {e}")
     _report_attestation(bundle, r)
@@ -408,48 +409,48 @@ def _verify_binding(bundle: dict, ca_bundle: bytes | None, r: "VerifyResult") ->
     try:
         att = be.get("prev_anchor_attestation")
         if not att:
-            out["reason"] = "binding_epoch 里没有锚定判定"
-            r.attestations["⚠ 绑定校验"] = out
+            out["reason"] = "binding_epoch carries no anchoring attestation"
+            r.attestations["⚠ binding check"] = out
             return
 
         own = EpochSeal(**{**bundle["epoch"], "tsa_token": None}).epoch_hash()
         if att.get("anchored_hash") != own:
-            out["reason"] = ("binding_epoch 里的判定指向的不是本 epoch"
-                             f"（判定说 {str(att.get('anchored_hash'))[:16]}…，"
-                             f"本 epoch 是 {own[:16]}…）")
-            r.attestations["⚠ 绑定校验"] = out
+            out["reason"] = ("the attestation in binding_epoch is about a different epoch"
+                             f" (it names {str(att.get('anchored_hash'))[:16]}…, "
+                             f"this epoch is {own[:16]}…)")
+            r.attestations["⚠ binding check"] = out
             return
 
         tok = bundle.get("tsa_token")
         if tok and att.get("token_sha256"):
             if hashlib.sha256(base64.b64decode(tok)).hexdigest() != att["token_sha256"]:
-                out["reason"] = "判定说的不是本包里这个 token"
-                r.attestations["⚠ 绑定校验"] = out
+                out["reason"] = "the attestation is about a different token from the one in this bundle"
+                r.attestations["⚠ binding check"] = out
                 return
 
         btok = bundle.get("binding_tsa_token")
         if not btok:
-            out["reason"] = "binding_epoch 没有 token，那条判定同样没被盖戳"
-            r.attestations["⚠ 绑定校验"] = out
+            out["reason"] = "binding_epoch has no token, so the attestation is not timestamped either"
+            r.attestations["⚠ binding check"] = out
             return
 
         bhash = EpochSeal(**{**be, "tsa_token": None}).epoch_hash()
         btr = verify_token(base64.b64decode(btok), bhash, ca_bundle)
-        r.attestations["eIDAS 合格状态（已被下一个 epoch 的时间戳覆盖）"] = {
+        r.attestations["eIDAS qualified status (covered by the next epoch's timestamp)"] = {
             "tsa_qualified": att.get("tsa_qualified"),
             "eutl_ref": att.get("eutl_ref"),
             "checked_at": att.get("qualified_checked_at"),
             "eutl_snapshot_sha256": att.get("eutl_snapshot_sha256"),
             "binding_verified": btr.ok,
             "binding_gen_time": btr.gen_time,
-            "reason": ("这条判定参与了 binding_epoch 的哈希，而该哈希被上面这个"
-                       "时间戳签署，因此改动它会被查出来"
+            "reason": ("this attestation is part of the binding_epoch hash, which the"
+                       " timestamp above signs, so any change to it is detected"
                        if btr.ok else
-                       f"绑定时间戳未通过校验：{'; '.join(btr.errors) or '见 checks'}"),
+                       f"the binding timestamp failed verification: {'; '.join(btr.errors) or 'see checks'}"),
         }
     except Exception as e:                       # noqa: BLE001
-        out["reason"] = f"绑定校验失败：{type(e).__name__}: {e}"
-        r.attestations["⚠ 绑定校验"] = out
+        out["reason"] = f"binding check failed: {type(e).__name__}: {e}"
+        r.attestations["⚠ binding check"] = out
 
 
 def _report_attestation(bundle: dict, r: "VerifyResult") -> None:
@@ -464,7 +465,7 @@ def _report_attestation(bundle: dict, r: "VerifyResult") -> None:
     a = bundle.get("eutl_attestation")
     if not isinstance(a, dict):
         return
-    r.attestations["eIDAS 合格状态（记录方声明，未经本工具验证）"] = {
+    r.attestations["eIDAS qualified status (declared by the record keeper, not verified by this tool)"] = {
         "tsa_qualified": a.get("tsa_qualified"),
         "eutl_ref": a.get("eutl_ref"),
         "checked_at": a.get("qualified_checked_at"),
@@ -486,8 +487,8 @@ def export_bundle(led, seq: int, path: str, *, allow_unanchored: bool = False,
 
     if not b["tsa_token"] and not allow_unanchored:
         raise ValueError(
-            f"epoch {b['epoch']['epoch_id']} 没有时间戳 token，导出的包无法验证。"
-            "先完成锚定，或显式传 allow_unanchored=True。")
+            f"epoch {b['epoch']['epoch_id']} has no timestamp token, so the exported bundle"
+            " could not be verified. Anchor it first, or pass allow_unanchored=True explicitly.")
 
     b["_verify"] = {
         "spec": "tg-attest/1",
@@ -495,10 +496,12 @@ def export_bundle(led, seq: int, path: str, *, allow_unanchored: bool = False,
                   "epoch_hash(excl. tsa_token)", "TSA messageImprint",
                   "TSA signature", "genTime"],
         "openssl": "openssl ts -reply -in epoch.tsr -token_in -text",
-        "note": "信任根须由验证方独立获得，不得使用本包内提供的任何证书。",
+        "note": ("The verifier must obtain the trust root independently. Do not use any"
+                 " certificate supplied with this bundle."),
     }
     if not b["tsa_token"]:
-        b["_verify"]["warning"] = "未锚定：本包无时间戳，不能证明存在时刻。"
+        b["_verify"]["warning"] = ("Not anchored: this bundle has no timestamp and cannot"
+                                    " prove when the record existed.")
 
     # eIDAS 合格状态。传了 anchor 才写，且必须写清楚它不受时间戳保护——
     # 合格状态只有拿到 token 之后才算得出来，而 epoch_hash 是被盖戳的
@@ -512,9 +515,10 @@ def export_bundle(led, seq: int, path: str, *, allow_unanchored: bool = False,
             "qualified_checked_at": anchor.qualified_checked_at,
             "reason": anchor.qualified_reason,
             "_not_covered_by_timestamp": (
-                "本节由记录方在盖戳时写入，不参与 epoch_hash，因此不受时间戳"
-                "保护，可被事后修改而不留痕。要独立复核，用 eutl_ref 到 "
-                "EU 可信列表自行查询，不要以本节为准。"),
+                "The record keeper wrote this section at stamping time. It is not part"
+                " of epoch_hash, so the timestamp does not protect it and it can be changed"
+                " later without trace. To check it independently, look up eutl_ref in the"
+                " EU trusted lists yourself; do not rely on this section."),
         }
 
     # 绑定 epoch（issue #3）。本 epoch 的锚定判定被写在**下一个** epoch 的
@@ -526,15 +530,17 @@ def export_bundle(led, seq: int, path: str, *, allow_unanchored: bool = False,
                     if e.epoch_id == b["epoch"]["epoch_id"] + 1), None)
         if nxt is None or nxt.prev_anchor_attestation is None:
             raise ValueError(
-                f"epoch {b['epoch']['epoch_id']} 的锚定判定还没有被任何 epoch "
-                "哈希覆盖（下一个 epoch 不存在或不带判定）。再封存并锚定一个 "
-                "epoch，或者不要传 include_binding=True。")
+                f"the anchoring attestation for epoch {b['epoch']['epoch_id']} is not yet"
+                " covered by any epoch hash (the next epoch does not exist or carries no"
+                " attestation). Seal and anchor one more epoch, or do not pass"
+                " include_binding=True.")
         b["binding_epoch"] = {**asdict(nxt), "tsa_token": None}
         b["binding_tsa_token"] = nxt.tsa_token
         b["_verify"]["binding"] = (
-            "binding_epoch 的被哈希体里含有对本 epoch 那次锚定的判定，"
-            "而 binding_epoch 自己被 binding_tsa_token 盖了戳。改动那条判定的"
-            "任何字段都会让 binding_tsa_token 验不过。")
+            "The hashed content of binding_epoch includes the attestation about this"
+            " epoch's anchoring, and binding_epoch is itself timestamped by"
+            " binding_tsa_token. Changing any field of that attestation makes"
+            " binding_tsa_token fail verification.")
 
     with open(path, "w", encoding="utf-8") as f:
         # 不用 default=str。序列化不了的值应当当场抛错，而不是被悄悄

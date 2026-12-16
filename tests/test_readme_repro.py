@@ -85,7 +85,7 @@ def test_cli_route_actually_verifies():
          "--ca", "freetsa_ca.pem"],
         cwd=VERIFY_ME, capture_output=True, text=True)
     assert r.returncode == 0, r.stdout + r.stderr
-    assert "通过" in r.stdout
+    assert "PASS" in r.stdout
 
 
 def test_readme_transcript_matches_actual_output():
@@ -98,8 +98,8 @@ def test_readme_transcript_matches_actual_output():
         [sys.executable, "-m", "tg_attest.cli", "decision_0000.json",
          "--ca", "freetsa_ca.pem"],
         cwd=VERIFY_ME, capture_output=True, text=True)
-    actual = [x for x in r.stdout.splitlines() if x.startswith(("  ✓", "通过"))]
-    quoted = [x for x in README.splitlines() if x.startswith(("  ✓", "通过"))]
+    actual = [x for x in r.stdout.splitlines() if x.startswith(("  ✓", "PASS"))]
+    quoted = [x for x in README.splitlines() if x.startswith(("  ✓", "PASS"))]
     assert actual == quoted, "README 里的输出和实际输出对不上"
 
 
@@ -110,7 +110,7 @@ def test_readme_shows_every_required_check():
 
 
 def test_breaking_the_bundle_fails_as_the_readme_says(tmp_path):
-    """README 说：改一个字符再跑，会看到 ✗ 记录内容哈希自洽 和退出码 1。
+    """README 说：改一个字符再跑，会看到 ✗ record content hash is self-consistent 和退出码 1。
     照做一遍。"""
     b = json.loads((VERIFY_ME / "decision_0000.json").read_text(encoding="utf-8"))
     h = b["record"]["output_hash"]
@@ -123,7 +123,7 @@ def test_breaking_the_bundle_fails_as_the_readme_says(tmp_path):
          "--ca", str(VERIFY_ME / "freetsa_ca.pem")],
         capture_output=True, text=True)
     assert r.returncode == 1
-    assert "✗ 记录内容哈希自洽" in r.stdout
+    assert "✗ record content hash is self-consistent" in r.stdout
 
 
 def test_readme_does_not_claim_the_shipped_ca_is_a_trust_root():

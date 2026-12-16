@@ -144,7 +144,7 @@ def test_verify_catches_an_attestation_pointing_at_the_wrong_epoch(led_two_epoch
     a = led._epochs[1].prev_anchor_attestation
     led._epochs[1] = dataclasses.replace(
         led._epochs[1], prev_anchor_attestation=dataclasses.replace(a, epoch_id=7))
-    assert any("指向 epoch 7" in p for p in led.verify())
+    assert any("points at epoch 7" in p for p in led.verify())
 
 
 def test_verify_catches_an_attestation_whose_anchored_hash_does_not_match(led_two_epochs):
@@ -203,7 +203,7 @@ def test_the_last_anchor_is_always_unbound_and_says_so(led_with_epoch):
 
 def test_attaching_an_anchor_for_an_unknown_epoch_is_refused(led_with_epoch):
     led, _, before = led_with_epoch
-    with pytest.raises(ValueError, match="不在本账本内"):
+    with pytest.raises(ValueError, match="is not in this ledger"):
         led.attach_anchor(_FakeAnchor(epoch_id=99, anchored_hash=before))
 
 
@@ -219,7 +219,7 @@ def test_export_refuses_include_binding_when_nothing_binds_it_yet(led_with_epoch
     """
     led, e0, before = led_with_epoch
     led.attach_anchor(_FakeAnchor(epoch_id=0, anchored_hash=before))
-    with pytest.raises(ValueError, match="还没有被任何 epoch 哈希覆盖"):
+    with pytest.raises(ValueError, match="is not yet covered by any epoch hash"):
         export_bundle(led, 0, "/tmp/_x.json", allow_unanchored=True,
                       include_binding=True)
 
@@ -232,7 +232,7 @@ def test_a_binding_that_points_at_another_epoch_is_reported(led_two_epochs, tmp_
         b = json.load(f)
     b["binding_epoch"]["prev_anchor_attestation"]["anchored_hash"] = "aa" * 32
     r = verify_bundle(b, None)
-    assert any("绑定" in k for k in r.attestations)
+    assert any("binding" in k for k in r.attestations)
 
 
 @pytest.mark.network
@@ -267,14 +267,15 @@ def test_end_to_end_the_binding_timestamp_covers_the_qualified_verdict(tmp_path)
 
     r = verify_bundle(b, ca)
     assert r.ok
-    bound = [v for k, v in r.attestations.items() if "覆盖" in k]
+    bound = [v for k, v in r.attestations.items() if "covered by the next epoch" in k]
     assert bound and bound[0]["binding_verified"] is True
 
     b2 = json.loads(json.dumps(b))
     b2["binding_epoch"]["prev_anchor_attestation"]["tsa_qualified"] = True
     r2 = verify_bundle(b2, ca)
     assert r2.ok, "改动合格判定不应让技术验证失败"
-    bad = [v for k, v in r2.attestations.items() if "覆盖" in k or "绑定" in k]
+    bad = [v for k, v in r2.attestations.items()
+           if "covered by the next epoch" in k or "binding" in k]
     assert bad and bad[0].get("binding_verified") is not True, \
         "改动了被绑定的判定，绑定校验却仍然通过"
 

@@ -42,12 +42,12 @@ def test_signature_of_rsa_token_is_actually_verified(rsa_token):
     """签名这一步必须真的跑，而且必须通过。"""
     r = verify_token(base64.b64decode(rsa_token["tsa_token"]),
                      rsa_token["epoch_hash"], None)
-    assert "TSA 签名有效" in r.checks, "验签这一步根本没跑到"
-    assert r.checks["TSA 签名有效"] is True
-    assert r.checks["messageImprint 匹配 epoch_hash"] is True
+    assert "TSA signature is valid" in r.checks, "验签这一步根本没跑到"
+    assert r.checks["TSA signature is valid"] is True
+    assert r.checks["messageImprint matches epoch_hash"] is True
     # 没给 ca_bundle，所以整体仍然不通过，且 errors 里只该有信任根这一条
     assert r.ok is False
-    assert [e for e in r.errors if "信任根" not in e] == []
+    assert [e for e in r.errors if "trust root" not in e] == []
 
 
 def test_no_hash_algorithm_error_leaks_into_errors(rsa_token):
@@ -63,13 +63,13 @@ def test_tampered_rsa_token_still_fails(rsa_token):
     raw[-1] ^= 0xFF
     r = verify_token(bytes(raw), rsa_token["epoch_hash"], None)
     assert r.ok is False
-    assert r.checks.get("TSA 签名有效") is not True
+    assert r.checks.get("TSA signature is valid") is not True
 
 
 def test_rsa_token_for_wrong_hash_is_rejected(rsa_token):
     r = verify_token(base64.b64decode(rsa_token["tsa_token"]), "ab" * 32, None)
     assert r.ok is False
-    assert r.checks["messageImprint 匹配 epoch_hash"] is False
+    assert r.checks["messageImprint matches epoch_hash"] is False
 
 
 def test_a_valid_token_against_an_unrelated_ca_is_not_a_pass(rsa_token, ca_pem):
@@ -78,4 +78,4 @@ def test_a_valid_token_against_an_unrelated_ca_is_not_a_pass(rsa_token, ca_pem):
     r = verify_token(base64.b64decode(rsa_token["tsa_token"]),
                      rsa_token["epoch_hash"], ca_pem)
     assert r.ok is False
-    assert r.checks["证书链至可信根"] is False
+    assert r.checks["certificate chains to a trusted root"] is False

@@ -218,7 +218,7 @@ def test_disclosing_an_unsealed_record_raises():
         if i == 2:
             led.seal_epoch()
     led.disclose(1)                                  # 已封存，可以
-    with pytest.raises(ValueError, match="尚未封存"):
+    with pytest.raises(ValueError, match="is not sealed yet"):
         led.disclose(3)                              # 还没封存
 
 
@@ -230,7 +230,7 @@ def test_epoch_end_seq_exactly_at_record_count_is_flagged():
     led = make_ledger()
     seal = led.seal_epoch()
     led._epochs[0] = EpochSeal(**{**asdict(seal), "end_seq": len(led._records)})
-    assert any("不存在的记录" in p for p in led.verify())
+    assert any("records that do not exist" in p for p in led.verify())
 
 
 def test_now_iso_is_utc_and_millisecond_precision():

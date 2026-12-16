@@ -69,9 +69,9 @@ def test_returned_token_actually_stamps_our_hash(tsa_url):
         pytest.skip(f"{tsa_url} 当前不可用：{a.error or a.status}")
 
     r = verify_token(a.token_bytes(), ehash, None)
-    assert r.checks["messageImprint 匹配 epoch_hash"] is True
-    assert r.checks["TSA 签名有效"] is True
-    assert r.checks["EKU 仅含 timeStamping"] is True
+    assert r.checks["messageImprint matches epoch_hash"] is True
+    assert r.checks["TSA signature is valid"] is True
+    assert r.checks["EKU contains only timeStamping"] is True
     assert r.gen_time
     # 没给 ca_bundle，所以整体仍然不算通过——这是刻意的
     assert r.ok is False

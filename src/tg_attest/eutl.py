@@ -176,7 +176,7 @@ class Snapshot:
     def __init__(self, data: dict, *, source_bytes: bytes | None = None) -> None:
         spec = data.get("spec")
         if spec != SNAPSHOT_SPEC:
-            raise SnapshotError(f"快照 spec 不认识：{spec!r}，期望 {SNAPSHOT_SPEC!r}")
+            raise SnapshotError(f"unknown snapshot spec: {spec!r}, expected {SNAPSHOT_SPEC!r}")
         self.data = data
         # 有原始字节就哈希原始字节；没有（直接用 dict 构造）就哈希规范化后的
         # JSON。两条路给出的值不同，但各自稳定，而写进记录的是构造时的那一个。
@@ -266,9 +266,9 @@ class Snapshot:
         if at < EIDAS_EPOCH:
             return Verdict(
                 False, None,
-                f"genTime {at.isoformat()} 早于 eIDAS 适用日 "
-                f"{EIDAS_EPOCH.isoformat()}，当时不存在合格时间戳这一法律概念"
-                "（TS 119 615 PRO-4.6.4-01）",
+                f"genTime {at.isoformat()} is before the eIDAS date of application "
+                f"{EIDAS_EPOCH.isoformat()}; qualified time stamps did not exist as a legal"
+                " concept then (TS 119 615 PRO-4.6.4-01)",
                 checked_at, snap_id)
 
         # --- PRO-4.6.4-02：选定成员国 -------------------------------------
@@ -287,13 +287,15 @@ class Snapshot:
             scanned_globally = True
         else:
             return Verdict(None, None,
-                           f"快照未覆盖成员国 {cc or '(证书无 C=)'}，未做判定", checked_at, snap_id)
+                           f"the snapshot does not cover Member State {cc or '(certificate has no C=)'};"
+                           " not determined", checked_at, snap_id)
 
         # 该国列表当次构建时就没取到 → 未查，不是不合格
         if cc in self.unavailable and not scanned_globally:
             return Verdict(None, None,
-                           f"{cc} 的可信列表在快照构建时不可用"
-                           f"（{self.unavailable[cc]}），未做判定", checked_at, snap_id)
+                           f"the trusted list for {cc} was unavailable when the snapshot"
+                           f" was built ({self.unavailable[cc]}); not determined",
+                           checked_at, snap_id)
 
         # --- 匹配服务条目 --------------------------------------------------
         hits: list[tuple[Service, str]] = []
@@ -315,12 +317,12 @@ class Snapshot:
                     hits.append((s, "path-1"))
 
         if not hits:
-            where = "全表" if scanned_globally else cc
+            where = "all lists" if scanned_globally else cc
             return Verdict(
                 False, None,
-                f"在{where}范围内未找到匹配的 {QTST_STI} 条目"
-                f"（subject={facts.subject_str[:80]}）"
-                "（TS 119 615 PRO-4.6.4-05）",
+                f"no matching {QTST_STI} entry found in {where}"
+                f" (subject={facts.subject_str[:80]})"
+                " (TS 119 615 PRO-4.6.4-05)",
                 checked_at, snap_id)
 
         # --- 取 at 时刻的状态 ----------------------------------------------
@@ -333,12 +335,12 @@ class Snapshot:
             s, how, st = next(iter(statuses.values()))
             note = ""
             if st in LEGACY_STATUSES:
-                note = ("（该状态是 eIDAS 前的旧值；按 TS 119 612 附录 J(c)，"
-                        "QTST 条目的旧状态一律不表示合格）")
+                note = (" (this is a pre-eIDAS status value; under TS 119 612 Annex J(c),"
+                        " a legacy status on a QTST entry never means qualified)")
             return Verdict(
                 False, s.ref,
-                f"{at.isoformat()} 时该条目状态为 {st or '(早于最早一条历史记录)'}"
-                f"，非 granted{note}",
+                f"at {at.isoformat()} the entry status was"
+                f" {st or '(before the earliest history entry)'}, not granted{note}",
                 checked_at, snap_id)
 
         if len({s.ref for s, _, _ in granted}) > 1:
@@ -356,14 +358,15 @@ class Snapshot:
             if not any(facts.organization.strip() == n.strip() for n in svc.tsp_names):
                 return Verdict(
                     None, svc.ref,
-                    f"证书 O={facts.organization!r} 与可信列表的 TSP 名称"
-                    f"{list(svc.tsp_names)[:3]} 不匹配，判定不确定"
-                    "（TS 119 615 PRO-4.6.4-08）",
+                    f"certificate O={facts.organization!r} does not match the TSP names"
+                    f" in the trusted list {list(svc.tsp_names)[:3]}; the result is"
+                    " inconclusive (TS 119 615 PRO-4.6.4-08)",
                     checked_at, snap_id)
 
-        suffix = "，经全表扫描匹配（证书 C= 未能定位到成员国，为对规范的有意偏离）" \
+        suffix = ("; matched by scanning all lists (the certificate's C= did not identify a"
+                  " Member State; this is a deliberate deviation from the specification)") \
             if scanned_globally else ""
         return Verdict(
             True, svc.ref,
-            f"{at.isoformat()} 时状态为 granted（{how} 匹配，{svc.cc}）{suffix}",
+            f"at {at.isoformat()} the status was granted ({how} match, {svc.cc}){suffix}",
             checked_at, snap_id)

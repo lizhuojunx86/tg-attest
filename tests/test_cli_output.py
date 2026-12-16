@@ -53,10 +53,10 @@ def test_pass_output_header_lines(good):
     r = run_cli(path, "--ca", ca)
     assert r.returncode == 0
     lines = r.stdout.splitlines()
-    assert lines[0].startswith("决策 seq=0  决策时间 ")
-    assert lines[1] == "  执行者 alpha-v2/pead  模型 claude-opus-5"
-    assert lines[2] == "  证据 1 条，闸门 1 道"
-    assert lines[3] == "通过"
+    assert lines[0].startswith("Decision seq=0  decided at ")
+    assert lines[1] == "  actor alpha-v2/pead  model claude-opus-5"
+    assert lines[2] == "  evidence: 1, gates: 1"
+    assert lines[3] == "PASS"
 
 
 def test_pass_output_lists_every_required_check_with_a_tick(good):
@@ -73,27 +73,26 @@ def test_pass_output_has_no_failure_markers(good):
     r = run_cli(path, "--ca", ca)
     assert "✗" not in r.stdout
     assert "!" not in r.stdout
-    assert "必需检查未执行" not in r.stdout
-    assert "失败" not in r.stdout
+    assert "required check did not run" not in r.stdout
+    assert "FAIL" not in r.stdout
 
 
 def test_pass_output_states_the_conclusion_and_the_signer(good):
     """结论那两行是这个工具真正的产出：某时刻之前就已存在，谁签的。"""
     path, ca = good
     r = run_cli(path, "--ca", ca)
-    assert "TSA 签名时间：" in r.stdout
-    assert "结论：该记录在 " in r.stdout
-    assert " 之前即以此形态存在。" in r.stdout
-    assert "时间由 " in r.stdout and " 签署。" in r.stdout
+    assert "TSA signing time: " in r.stdout
+    assert "Conclusion: this record existed in exactly this form before " in r.stdout
+    assert "Timestamp signed by " in r.stdout
     assert "www.freetsa.org" in r.stdout
 
 
 def test_gen_time_in_conclusion_matches_the_reported_signing_time(good):
     path, ca = good
     r = run_cli(path, "--ca", ca)
-    sig = next(x for x in r.stdout.splitlines() if "TSA 签名时间：" in x)
-    gen = sig.split("：", 1)[1].strip()
-    concl = next(x for x in r.stdout.splitlines() if x.startswith("结论："))
+    sig = next(x for x in r.stdout.splitlines() if "TSA signing time: " in x)
+    gen = sig.split(": ", 1)[1].strip()
+    concl = next(x for x in r.stdout.splitlines() if x.startswith("Conclusion: "))
     assert gen in concl, "结论里的时刻必须就是 TSA 签的那个"
 
 
@@ -105,8 +104,8 @@ def test_failed_check_is_marked_with_a_cross(tmp_path, good):
         b["record"]["output_hash"] = "ab" * 32
     r = run_cli(broken(tmp_path, mutate), "--ca", ca)
     assert r.returncode == 1
-    assert "失败" in r.stdout
-    assert "  ✗ 记录内容哈希自洽" in r.stdout
+    assert "FAIL" in r.stdout
+    assert "  ✗ record content hash is self-consistent" in r.stdout
 
 
 def test_failure_does_not_print_the_conclusion(tmp_path, good):
@@ -116,8 +115,8 @@ def test_failure_does_not_print_the_conclusion(tmp_path, good):
     def mutate(b):
         b["record"]["output_hash"] = "ab" * 32
     r = run_cli(broken(tmp_path, mutate), "--ca", ca)
-    assert "结论：" not in r.stdout
-    assert "之前即以此形态存在" not in r.stdout
+    assert "Conclusion:" not in r.stdout
+    assert "existed in exactly this form" not in r.stdout
 
 
 def test_missing_checks_are_shown_with_a_reason(good):
@@ -126,9 +125,11 @@ def test_missing_checks_are_shown_with_a_reason(good):
     path, _ = good
     r = run_cli(path)
     assert r.returncode == 1
-    assert "  ? 时间戳/证书链至可信根 — 必需检查未执行" in r.stdout
-    assert "  ! 未提供信任根，结论不可用于合规举证" in r.stdout
-    assert "失败" in r.stdout
+    assert "  ? timestamp/certificate chains to a trusted root — required check did not run" \
+        in r.stdout
+    assert "  ! no trust root supplied; this result cannot be used as compliance evidence" \
+        in r.stdout
+    assert "FAIL" in r.stdout
 
 
 def test_profile_violation_is_named_in_the_output(tmp_path, good):
@@ -139,9 +140,9 @@ def test_profile_violation_is_named_in_the_output(tmp_path, good):
         b["record_hash"] = hash_obj(b["record"])
     r = run_cli(broken(tmp_path, mutate), "--ca", ca)
     assert r.returncode == 1
-    assert "  ✗ 记录满足所声明的完整性档案" in r.stdout
-    assert "至少 1 条证据" in r.stdout
-    assert "  ✓ 记录内容哈希自洽" in r.stdout, "哈希这一层本来就该通过"
+    assert "  ✗ record satisfies its declared integrity profile" in r.stdout
+    assert "at least 1 evidence item" in r.stdout
+    assert "  ✓ record content hash is self-consistent" in r.stdout, "哈希这一层本来就该通过"
 
 
 def test_error_lines_are_prefixed(tmp_path, good):
@@ -184,14 +185,14 @@ def test_verdict_word_always_matches_exit_code(tmp_path, good, name, mutate,
     assert r.returncode == expected_code, r.stdout + r.stderr
 
     first_verdict = next(x for x in r.stdout.splitlines()
-                         if x in ("通过", "失败"))
+                         if x in ("PASS", "FAIL"))
     if expected_code == 0:
-        assert first_verdict == "通过"
-        assert "失败" not in r.stdout
+        assert first_verdict == "PASS"
+        assert "FAIL" not in r.stdout
     else:
-        assert first_verdict == "失败"
+        assert first_verdict == "FAIL"
         # 「通过」只允许作为检查项名字的一部分出现，不能是独立的判定行
-        assert "通过" not in r.stdout.splitlines()
+        assert "PASS" not in r.stdout.splitlines()
 
 
 @pytest.mark.parametrize("name,mutate,expected_code", CASES,
@@ -219,7 +220,7 @@ def test_json_shape_on_success(good):
     # 而且「是否合格」是法律分类，不该成为技术验证的通过条件——用非合格 TSA
     # 的包在技术上完全有效，只是举证责任在出具方那边（41(1) 对 41(2)）。
     assert set(p["checks"]) == set(BUNDLE_REQUIRED_CHECKS)
-    assert not any("合格" in c for c in BUNDLE_REQUIRED_CHECKS)
+    assert not any("qualified" in c.lower() for c in BUNDLE_REQUIRED_CHECKS)
     assert all(v is True for v in p["checks"].values())
     assert p["missing"] == []
     assert p["errors"] == []
@@ -235,8 +236,8 @@ def test_json_shape_without_ca(good):
     assert r.returncode == 1
     p = json.loads(r.stdout)
     assert p["ok"] is False
-    assert p["missing"] == ["时间戳/证书链至可信根"]
-    assert any("信任根" in e for e in p["errors"])
+    assert p["missing"] == ["timestamp/certificate chains to a trusted root"]
+    assert any("trust root" in e for e in p["errors"])
 
 
 def test_json_is_parseable_even_on_failure(tmp_path, good):
@@ -247,14 +248,14 @@ def test_json_is_parseable_even_on_failure(tmp_path, good):
     r = run_cli(broken(tmp_path, mutate), "--ca", ca, "--json")
     p = json.loads(r.stdout)
     assert p["ok"] is False
-    assert p["checks"]["记录内容哈希自洽"] is False
+    assert p["checks"]["record content hash is self-consistent"] is False
 
 
 def test_json_mode_prints_no_human_text(good):
     path, ca = good
     r = run_cli(path, "--ca", ca, "--json")
-    assert "决策 seq=" not in r.stdout
-    assert "结论：" not in r.stdout
+    assert "Decision seq=" not in r.stdout
+    assert "Conclusion:" not in r.stdout
     json.loads(r.stdout)                       # 整个 stdout 就是一个 JSON
 
 
@@ -264,7 +265,7 @@ def test_missing_file_exits_nonzero(tmp_path, good):
     _, ca = good
     r = run_cli(str(tmp_path / "nope.json"), "--ca", ca)
     assert r.returncode != 0
-    assert r.returncode != 0 and "通过" not in r.stdout
+    assert r.returncode != 0 and "PASS" not in r.stdout
 
 
 def test_malformed_json_exits_nonzero(tmp_path, good):
@@ -273,14 +274,14 @@ def test_malformed_json_exits_nonzero(tmp_path, good):
     p.write_text("{not json", encoding="utf-8")
     r = run_cli(str(p), "--ca", ca)
     assert r.returncode != 0
-    assert "通过" not in r.stdout
+    assert "PASS" not in r.stdout
 
 
 def test_missing_ca_file_exits_nonzero(tmp_path, good):
     path, _ = good
     r = run_cli(path, "--ca", str(tmp_path / "nope.pem"))
     assert r.returncode != 0
-    assert "通过" not in r.stdout
+    assert "PASS" not in r.stdout
 
 
 def test_help_mentions_the_ca_requirement():

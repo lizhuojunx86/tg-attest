@@ -45,10 +45,10 @@ def test_A_content_only_caught_by_record_hash():
     led._records[1] = rewrite(led._records[1],
                               output_hash=hash_obj({"action": "BUY", "size_bps": 400}))
     problems = led.verify()
-    assert any("内容被篡改" in p and "seq 1" in p for p in problems), problems
+    assert any("content tampered" in p and "seq 1" in p for p in problems), problems
     # 后一条的 prev_hash 指向的是没变的 record_hash，所以前向链没断。
     # 这正是「单条自校验」这一层独立存在的意义。
-    assert not any("前向链断裂" in p for p in problems), problems
+    assert not any("forward chain broken" in p for p in problems), problems
 
 
 @pytest.mark.parametrize("field,value", [
@@ -78,7 +78,7 @@ def test_A_evidence_tampering_is_caught():
                          observed_at=old.observed_at,
                          value_hash=old.value_hash)
     led._records[1] = rewrite(led._records[1], evidence=[forged])
-    assert any("内容被篡改" in p for p in led.verify())
+    assert any("content tampered" in p for p in led.verify())
 
 
 def test_A_gate_verdict_tampering_is_caught():
@@ -87,7 +87,7 @@ def test_A_gate_verdict_tampering_is_caught():
     led._records[1] = rewrite(
         led._records[1],
         gates=[GateVerdict("evidence_gate", "fail", {"lookahead_violations": 3})])
-    assert any("内容被篡改" in p for p in led.verify())
+    assert any("content tampered" in p for p in led.verify())
 
 
 # --- 场景 B：改内容并重算 record_hash -------------------------------------
@@ -99,8 +99,8 @@ def test_B_resealed_middle_record_caught_by_forward_chain():
     led._records[1] = rewrite(led._records[1], reseal=True,
                               output_hash=hash_obj({"action": "BUY", "size_bps": 400}))
     problems = led.verify()
-    assert not any("seq 1: 内容被篡改" in p for p in problems), problems
-    assert any("seq 2" in p and "前向链断裂" in p for p in problems), problems
+    assert not any("seq 1: content tampered" in p for p in problems), problems
+    assert any("seq 2" in p and "forward chain broken" in p for p in problems), problems
 
 
 def test_B_rebuilding_the_whole_tail_defeats_the_chain():
@@ -125,7 +125,7 @@ def test_B_but_a_sealed_epoch_still_catches_the_rebuild():
                               output_hash=hash_obj({"action": "BUY", "size_bps": 400}))
     led._records[2] = rewrite(led._records[2], reseal=True,
                               prev_hash=led._records[1].record_hash)
-    assert any("Merkle 根不匹配" in p for p in led.verify())
+    assert any("Merkle root mismatch" in p for p in led.verify())
 
 
 # --- 场景 C：改最后一条 ---------------------------------------------------
@@ -147,9 +147,9 @@ def test_C_last_record_resealed_is_caught_by_the_sealed_merkle_root():
     led._records[2] = rewrite(led._records[2], reseal=True,
                               output_hash=hash_obj({"action": "BUY", "size_bps": 40}))
     problems = led.verify()
-    assert not any("内容被篡改" in p for p in problems), problems
-    assert not any("前向链断裂" in p for p in problems), problems
-    assert any("Merkle 根不匹配" in p for p in problems), problems
+    assert not any("content tampered" in p for p in problems), problems
+    assert not any("forward chain broken" in p for p in problems), problems
+    assert any("Merkle root mismatch" in p for p in problems), problems
 
 
 # --- 删除与重排 -----------------------------------------------------------
@@ -167,7 +167,7 @@ def test_truncating_the_tail_is_caught_after_sealing():
     led.seal_epoch()
     led._records.pop()
     problems = led.verify()
-    assert any("Merkle 根不匹配" in p for p in problems), problems
+    assert any("Merkle root mismatch" in p for p in problems), problems
 
 
 def test_reordering_is_caught():
@@ -181,7 +181,7 @@ def test_appending_a_forged_record_is_caught():
     led = make_ledger()
     forged = rewrite(led._records[2], reseal=True, seq=3, prev_hash="00" * 32)
     led._records.append(forged)
-    assert any("前向链断裂" in p for p in led.verify())
+    assert any("forward chain broken" in p for p in led.verify())
 
 
 # --- 披露包层面的篡改 -----------------------------------------------------
@@ -213,5 +213,5 @@ def test_clean_disclosure_passes():
 
 def test_disclose_before_sealing_raises():
     led = make_ledger()
-    with pytest.raises(ValueError, match="尚未封存"):
+    with pytest.raises(ValueError, match="is not sealed yet"):
         led.disclose(0)

@@ -64,7 +64,7 @@ def test_signer_not_found_is_an_error_not_a_fallback(bundle, ca_pem):
 
     r = verify_bundle(bundle, ca_pem)
     assert r.ok is False
-    assert any("找不到" in e for e in r.errors), r.errors
+    assert any("is not in the token" in e for e in r.errors), r.errors
 
 
 # ===========================================================================
@@ -89,7 +89,7 @@ def test_truncated_der_raises_instead_of_silently_shortening(buf):
 
 def test_indefinite_length_is_rejected():
     """DER 不允许不定长编码。接受它等于接受 BER，解析边界就没了。"""
-    with pytest.raises(ValueError, match="不定长"):
+    with pytest.raises(ValueError, match="indefinite-length"):
         _read_tlv(b"\x30\x80\x00\x00", 0)
 
 
@@ -98,7 +98,7 @@ def test_trailing_garbage_after_token_is_rejected():
     任何尾随垃圾都会被存下来，直到几个月后审计才发现它不是 token。"""
     body = bytes.fromhex("3003020100") + b"\x30\x03ab" + b"TRAILING"
     resp = b"\x30" + bytes([len(body)]) + body
-    with pytest.raises(ValueError, match="多余数据"):
+    with pytest.raises(ValueError, match="trailing data"):
         parse_tsr(resp)
 
 
@@ -153,7 +153,7 @@ def test_write_time_check_detects_wrong_imprint():
         (FIXTURES / "rsa_tsa_tokens.json").read_text())["digicert"]["tsa_token"])
     verified, err = _verify_at_write(tok, "ff" * 32, None)
     assert verified is False
-    assert "不是我们提交的哈希" in err
+    assert "does not stamp the hash we submitted" in err
 
 
 def test_write_time_check_detects_nonce_mismatch():
@@ -188,7 +188,7 @@ def test_exporting_an_unanchored_bundle_raises(tmp_path):
     但导出时不说，使用者会以为手里有一份证据。"""
     led = make_ledger()
     led.seal_epoch()
-    with pytest.raises(ValueError, match="没有时间戳 token"):
+    with pytest.raises(ValueError, match="has no timestamp token"):
         export_bundle(led, 0, str(tmp_path / "b.json"))
 
 
@@ -199,7 +199,7 @@ def test_exporting_unanchored_is_possible_but_explicit(tmp_path):
     export_bundle(led, 0, str(p), allow_unanchored=True)
     b = json.loads(p.read_text(encoding="utf-8"))
     assert b["tsa_token"] is None
-    assert "未锚定" in b["_verify"]["warning"]
+    assert "Not anchored" in b["_verify"]["warning"]
     # 而且它确实验不过
     assert verify_bundle(b, (FIXTURES / "freetsa_ca.pem").read_bytes()).ok is False
 
@@ -207,7 +207,7 @@ def test_exporting_unanchored_is_possible_but_explicit(tmp_path):
 def test_export_does_not_coerce_unserializable_values(tmp_path):
     """曾经是 json.dump(..., default=str)。序列化不了的值被悄悄转成
     字符串，包里的内容就和当初被哈希的内容对不上了，而症状是几个月后
-    审计时一句「记录内容哈希自洽 = False」。现在当场抛错。"""
+    审计时一句「record content hash is self-consistent = False」。现在当场抛错。"""
     led = make_ledger()
     seal = led.seal_epoch()
     led._epochs[0] = EpochSeal(**{**seal.__dict__, "tsa_token": "Zg=="})
@@ -237,14 +237,14 @@ def test_gap_between_epochs_is_detected():
     led._epochs[0] = EpochSeal(**{**seal.__dict__, "start_seq": 3,
                                   "merkle_root": merkle_root(
                                       [r.record_hash for r in led._records[3:]])})
-    assert any("覆盖区间不连续" in p for p in led.verify())
+    assert any("coverage is not contiguous" in p for p in led.verify())
 
 
 def test_epoch_covering_nonexistent_records_is_detected():
     led = make_ledger()
     seal = led.seal_epoch()
     led._epochs[0] = EpochSeal(**{**seal.__dict__, "end_seq": 99})
-    assert any("不存在的记录" in p for p in led.verify())
+    assert any("records that do not exist" in p for p in led.verify())
 
 
 def test_inverted_epoch_range_is_detected():
@@ -252,7 +252,8 @@ def test_inverted_epoch_range_is_detected():
     seal = led.seal_epoch()
     led._epochs[0] = EpochSeal(**{**seal.__dict__, "start_seq": 2, "end_seq": 0})
     problems = led.verify()
-    assert any("区间为空或倒置" in p or "覆盖区间不连续" in p for p in problems)
+    assert any("range is empty or inverted" in p or "coverage is not contiguous" in p
+               for p in problems)
 
 
 def test_unsealed_count_reports_the_exposure_window():
@@ -300,5 +301,5 @@ def test_merkle_root_of_empty_span_is_genesis_not_a_valid_root():
     assert merkle_root([]) == GENESIS
     led = make_ledger()
     led.seal_epoch()
-    with pytest.raises(ValueError, match="没有新记录"):
+    with pytest.raises(ValueError, match="no new records"):
         led.seal_epoch()

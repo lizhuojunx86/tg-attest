@@ -46,26 +46,27 @@ That digest is the `epoch_hash` from `decision_0000.json`, and openssl has just 
 ```console
 $ pip install tg-attest[tsa]
 $ python -m tg_attest.cli decision_0000.json --ca freetsa_ca.pem
-决策 seq=0  决策时间 2026-08-04T23:35:17.003+00:00
-  执行者 alpha-v2/pead  模型 claude-opus-5
-  证据 1 条，闸门 1 道
-通过
-  ✓ 记录内容哈希自洽
-  ✓ 记录满足所声明的完整性档案
-  ✓ Merkle 包含证明有效
-  ✓ 时间戳/eContentType 为 id-ct-TSTInfo
-  ✓ 时间戳/messageImprint 匹配 epoch_hash
-  ✓ 时间戳/EKU 仅含 timeStamping
-  ✓ 时间戳/EKU 扩展为 critical
-  ✓ 时间戳/signedAttrs.message-digest 匹配内容
-  ✓ 时间戳/TSA 签名有效
-  ✓ 时间戳/证书链至可信根
-  TSA 签名时间：2026-08-04T23:35:17+00:00
+Decision seq=0  decided at 2026-08-04T23:35:17.003+00:00
+  actor alpha-v2/pead  model claude-opus-5
+  evidence: 1, gates: 1
+PASS
+  ✓ record content hash is self-consistent
+  ✓ record satisfies its declared integrity profile
+  ✓ Merkle inclusion proof is valid
+  ✓ timestamp/eContentType is id-ct-TSTInfo
+  ✓ timestamp/messageImprint matches epoch_hash
+  ✓ timestamp/EKU contains only timeStamping
+  ✓ timestamp/EKU extension is critical
+  ✓ timestamp/signedAttrs.message-digest matches content
+  ✓ timestamp/TSA signature is valid
+  ✓ timestamp/certificate chains to a trusted root
+  TSA signing time: 2026-08-04T23:35:17+00:00
 
-结论：该记录在 2026-08-04T23:35:17+00:00 之前即以此形态存在。
+Conclusion: this record existed in exactly this form before 2026-08-04T23:35:17+00:00.
+            Timestamp signed by State/Province: Bayern, Country: DE, Locality: Wuerzburg, Email Address: busilezas@mailbox.org, Common Name: www.freetsa.org, 2.5.4.13: This certificate digitally signs documents and time stamp requests made using the freetsa.org online services, Organizational Unit: TSA, Organization: Free TSA.
 ```
 
-Now break it and watch it fail — change one character in the bundle's `output_hash` and run it again. You'll get `✗ 记录内容哈希自洽` and exit code 1.
+Now break it and watch it fail — change one character in the bundle's `output_hash` and run it again. You'll get `✗ record content hash is self-consistent` and exit code 1.
 
 `freetsa_ca.pem` ships here so the check runs offline. For real evidence you fetch the root yourself, from [freetsa.org](https://freetsa.org/) or your own trust store — a CA that travels with the evidence proves nothing, which is why the disclosure bundle itself contains no certificates.
 
@@ -123,7 +124,7 @@ $ python -m tg_attest.eutl_build -o eutl_snapshot.json
 
 The snapshot builds offline: download the LOTL, verify it against certificate digests published in the Official Journal, verify each of the 30 national lists against the certificates the LOTL registers for that country, write plain JSON. About 26 MB down, 2 MB out. The stamping-time lookup reads that JSON and makes no network call — an index lookup and a time comparison, cheap enough for a production decision path. Its answer is three-valued, and `None` means not checked, never not qualified: turning a network failure into a legal conclusion inside an immutable record would be the worst failure this feature could have.
 
-One observation from building it, useful even if you never install anything: **being a QTSP does not make a given endpoint's timestamps qualified.** Actalis is an Italian QTSP; its free endpoint `timestamp.actalis.it` signs with a CA that is not on the trusted list — the qualified entries cover the paid service. Of nine public free endpoints tested (FreeTSA, DigiCert, Sectigo, GlobalSign, Certum, SSL.com, Entrust, Apple, Actalis), none is qualified. Don't ask whether the company is a QTSP. Ask whether the certificate your endpoint signs with is on the list at the instant of stamping. That is the question this feature answers. Details, deliberate spec divergences and what it can't defend against: [docs/eutl.md](docs/eutl.md) (Chinese).
+One observation from building it, useful even if you never install anything: **being a QTSP does not make a given endpoint's timestamps qualified.** Actalis is an Italian QTSP; its free endpoint `timestamp.actalis.it` signs with a CA that is not on the trusted list — the qualified entries cover the paid service. Of nine public free endpoints tested (FreeTSA, DigiCert, Sectigo, GlobalSign, Certum, SSL.com, Entrust, Apple, Actalis), none is qualified. Don't ask whether the company is a QTSP. Ask whether the certificate your endpoint signs with is on the list at the instant of stamping. That is the question this feature answers. Details, deliberate spec divergences and what it can't defend against: [docs/eutl.md](docs/eutl.md).
 
 ## What we found in our own code
 

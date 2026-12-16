@@ -42,13 +42,13 @@ GENESIS = "0" * 64
 def _reject_floats(obj: Any, path: str = "$") -> None:
     if isinstance(obj, float):
         raise TypeError(
-            f"canonical json 禁止 float（位置 {path}）。"
-            f"请改用字符串保留精度，或整数最小单位。"
+            f"canonical JSON does not allow float (at {path}). "
+            f"Use a string to keep precision, or an integer in the smallest unit."
         )
     if isinstance(obj, dict):
         for k, v in obj.items():
             if not isinstance(k, str):
-                raise TypeError(f"canonical json 的 key 必须是字符串（位置 {path}）")
+                raise TypeError(f"canonical JSON keys must be strings (at {path})")
             _reject_floats(v, f"{path}.{k}")
     elif isinstance(obj, (list, tuple)):
         for i, v in enumerate(obj):
@@ -176,34 +176,36 @@ def profile_violations(body: dict) -> list[str]:
     prof = PROFILES.get(name) if isinstance(name, str) else None
     if prof is None:
         # 认不出的档案名不能当成「那就按最宽松的算」。
-        return [f"未知的完整性档案：{name!r}（已知：{sorted(PROFILES)}）"]
+        return [f"unknown integrity profile: {name!r} (known: {sorted(PROFILES)})"]
 
     out: list[str] = []
     actor = body.get("actor") or {}
     model = body.get("model") or {}
     if not isinstance(actor, dict) or _blank(actor.get("id")):
-        out.append("actor.id 缺失")
+        out.append("actor.id is missing")
     if not isinstance(model, dict) or _blank(model.get("id")):
-        out.append("model.id 缺失")
+        out.append("model.id is missing")
     if _blank(body.get("inputs_hash")):
-        out.append("inputs_hash 缺失")
+        out.append("inputs_hash is missing")
     if _blank(body.get("output_hash")):
-        out.append("output_hash 缺失")
+        out.append("output_hash is missing")
 
     evidence = body.get("evidence") or []
     gates = body.get("gates") or []
     if len(evidence) < prof.require_evidence:
-        out.append(f"{prof.name} 要求至少 {prof.require_evidence} 条证据，实为 {len(evidence)}")
+        out.append(f"{prof.name} requires at least {prof.require_evidence} evidence item(s),"
+                   f" got {len(evidence)}")
     if len(gates) < prof.require_gates:
-        out.append(f"{prof.name} 要求至少 {prof.require_gates} 道闸门，实为 {len(gates)}")
+        out.append(f"{prof.name} requires at least {prof.require_gates} gate(s),"
+                   f" got {len(gates)}")
 
     for i, ev in enumerate(evidence):
         if not isinstance(ev, dict):
-            out.append(f"evidence[{i}] 结构不对")
+            out.append(f"evidence[{i}] is malformed")
             continue
         for f in prof.evidence_fields:
             if _blank(ev.get(f)):
-                out.append(f"evidence[{i}].{f} 缺失")
+                out.append(f"evidence[{i}].{f} is missing")
     return out
 
 
@@ -423,7 +425,7 @@ class Ledger:
         violations = rec.profile_violations()
         if violations:
             raise ProfileViolation(
-                f"记录不满足档案 {profile!r}：" + "；".join(violations))
+                f"record does not satisfy profile {profile!r}: " + "; ".join(violations))
 
         rec = DecisionRecord(**{**asdict(rec), "record_hash": rec.compute_hash(),
                                 "evidence": rec.evidence, "gates": rec.gates})
@@ -438,12 +440,12 @@ class Ledger:
         prev = GENESIS
         for i, r in enumerate(self._records):
             if r.seq != i:
-                problems.append(f"seq {i}: 序号错位（记录内为 {r.seq}）")
+                problems.append(f"seq {i}: sequence number mismatch (record says {r.seq})")
             if r.prev_hash != prev:
-                problems.append(f"seq {i}: 前向链断裂")
+                problems.append(f"seq {i}: forward chain broken")
             recomputed = r.compute_hash()
             if recomputed != r.record_hash:
-                problems.append(f"seq {i}: 内容被篡改（哈希不匹配）")
+                problems.append(f"seq {i}: content tampered (hash mismatch)")
             prev = r.record_hash
 
         prev_e = GENESIS
@@ -457,20 +459,20 @@ class Ledger:
             # 而这正是 A3（有存储写权限的内部人）最省事的一招。
             if e.start_seq != expect_start:
                 problems.append(
-                    f"epoch {e.epoch_id}: 覆盖区间不连续"
-                    f"（应从 seq {expect_start} 起，实为 {e.start_seq}）")
+                    f"epoch {e.epoch_id}: coverage is not contiguous"
+                    f" (should start at seq {expect_start}, starts at {e.start_seq})")
             if e.end_seq < e.start_seq:
-                problems.append(f"epoch {e.epoch_id}: 区间为空或倒置")
+                problems.append(f"epoch {e.epoch_id}: range is empty or inverted")
             if e.end_seq >= len(self._records):
                 problems.append(
-                    f"epoch {e.epoch_id}: 覆盖到不存在的记录"
-                    f"（end_seq={e.end_seq}，账本只有 {len(self._records)} 条）")
+                    f"epoch {e.epoch_id}: covers records that do not exist"
+                    f" (end_seq={e.end_seq}, the ledger has only {len(self._records)})")
 
             span = [x.record_hash for x in self._records[e.start_seq:e.end_seq + 1]]
             if merkle_root(span) != e.merkle_root:
-                problems.append(f"epoch {e.epoch_id}: Merkle 根不匹配")
+                problems.append(f"epoch {e.epoch_id}: Merkle root mismatch")
             if e.prev_epoch_hash != prev_e:
-                problems.append(f"epoch {e.epoch_id}: 周期链断裂")
+                problems.append(f"epoch {e.epoch_id}: epoch chain broken")
 
             # 锚定判定必须确实说的是上一个 epoch 的那次锚定。
             # 不校验的话，这段结构就只是"一段被哈希保护的自由文本"——
@@ -478,24 +480,25 @@ class Ledger:
             a = e.prev_anchor_attestation
             if a is not None:
                 if e.epoch_id == 0:
-                    problems.append("epoch 0: 之前没有 epoch，不应携带锚定判定")
+                    problems.append("epoch 0: there is no earlier epoch, so it must not carry"
+                                    " an anchoring attestation")
                 else:
                     prev_seal = self._epochs[e.epoch_id - 1]
                     if a.epoch_id != prev_seal.epoch_id:
                         problems.append(
-                            f"epoch {e.epoch_id}: 锚定判定指向 epoch {a.epoch_id}，"
-                            f"应为 {prev_seal.epoch_id}")
+                            f"epoch {e.epoch_id}: anchoring attestation points at epoch"
+                            f" {a.epoch_id}, expected {prev_seal.epoch_id}")
                     elif a.anchored_hash != prev_seal.epoch_hash():
                         # 上一个 epoch 被改过，或者这条判定是从别处搬来的。
                         problems.append(
-                            f"epoch {e.epoch_id}: 锚定判定里的 anchored_hash "
-                            f"与 epoch {a.epoch_id} 的实际哈希不符")
+                            f"epoch {e.epoch_id}: anchored_hash in the anchoring attestation"
+                            f" does not match the actual hash of epoch {a.epoch_id}")
                     if (a.token_sha256 and prev_seal.tsa_token
                             and a.token_sha256 != hashlib.sha256(
                                 base64.b64decode(prev_seal.tsa_token)).hexdigest()):
                         problems.append(
-                            f"epoch {e.epoch_id}: 锚定判定说的不是 epoch "
-                            f"{a.epoch_id} 里存着的那个 token")
+                            f"epoch {e.epoch_id}: anchoring attestation is about a different"
+                            f" token from the one stored in epoch {a.epoch_id}")
 
             prev_e = e.epoch_hash()
             expect_start = e.end_seq + 1
@@ -530,7 +533,7 @@ class Ledger:
         idx = next((i for i, e in enumerate(self._epochs)
                     if e.epoch_id == anchor.epoch_id), None)
         if idx is None:
-            raise ValueError(f"epoch {anchor.epoch_id} 不在本账本内")
+            raise ValueError(f"epoch {anchor.epoch_id} is not in this ledger")
 
         if anchor.token_b64:
             self._epochs[idx] = replace(self._epochs[idx], tsa_token=anchor.token_b64)
@@ -566,7 +569,7 @@ class Ledger:
         start = (self._epochs[-1].end_seq + 1) if self._epochs else 0
         end = len(self._records) - 1
         if end < start:
-            raise ValueError("本周期内没有新记录")
+            raise ValueError("no new records since the last epoch")
         span = [r.record_hash for r in self._records[start:end + 1]]
         seal = EpochSeal(
             epoch_id=len(self._epochs),
@@ -587,7 +590,7 @@ class Ledger:
         epoch = next((e for e in self._epochs
                       if e.start_seq <= seq <= e.end_seq), None)
         if epoch is None:
-            raise ValueError(f"seq {seq} 尚未封存，无法出具包含证明")
+            raise ValueError(f"seq {seq} is not sealed yet, so there is no inclusion proof")
         span = [r.record_hash for r in self._records[epoch.start_seq:epoch.end_seq + 1]]
         rec = self._records[seq]
         return {

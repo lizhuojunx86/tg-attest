@@ -171,7 +171,7 @@ def test_unknown_issuer_is_rejected():
 # --- EKU ------------------------------------------------------------------
 
 def test_eku_must_be_critical():
-    """RFC 3161 §2.3 要求 timeStamping EKU 扩展为 critical。
+    """RFC 3161 §2.3 要求 timeStamping EKU extension is critical。
 
     把 `extn_id == EKU 且 critical` 改成 `或` 之后整套测试仍然全绿——
     因为 or 会让任何一张带 critical 扩展（比如 basicConstraints）的证书

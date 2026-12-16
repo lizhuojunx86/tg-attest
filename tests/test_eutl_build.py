@@ -137,7 +137,7 @@ def test_a_tampered_document_is_rejected(signer):
     tampered = xml.replace(b"<A>x</A>", b"<A>y</A>")
     r = verify_tsl_signature(tampered, trusted)
     assert not r.ok
-    assert "摘要" in r.detail
+    assert "digest" in r.detail
 
 
 def test_a_signer_outside_the_trusted_set_is_rejected(signer):
@@ -151,7 +151,7 @@ def test_a_signer_outside_the_trusted_set_is_rejected(signer):
     r = verify_tsl_signature(_sign(BODY, key, der),
                              frozenset({hashlib.sha256(other_der).hexdigest()}))
     assert not r.ok
-    assert "不在可信集合内" in r.detail
+    assert "is not in the trusted set" in r.detail
 
 
 @pytest.mark.parametrize("transforms", [
@@ -170,7 +170,7 @@ def test_transform_chains_outside_the_mandated_shape_are_rejected(signer, transf
     key, der, trusted = signer
     r = verify_tsl_signature(_sign(BODY, key, der, transforms=transforms), trusted)
     assert not r.ok
-    assert "变换链" in r.detail or "Transforms" in r.detail
+    assert "transform chain" in r.detail or "Transforms" in r.detail
 
 
 def test_more_than_one_signature_is_rejected(signer):

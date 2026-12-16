@@ -38,29 +38,30 @@ def _recheck_qualified(bundle: dict, snapshot_path: str, r) -> None:
     if not tok:
         return
     v = check_qualified(base64.b64decode(tok), snapshot_path)
-    r.attestations["eIDAS 合格状态（用你提供的快照独立复算）"] = {
+    r.attestations["eIDAS qualified status (recomputed from your snapshot)"] = {
         "tsa_qualified": v.qualified, "eutl_ref": v.ref, "reason": v.reason,
     }
     claimed = (bundle.get("eutl_attestation") or {}).get("tsa_qualified")
     if claimed is not None and v.qualified is not None and claimed != v.qualified:
-        r.attestations["⚠ 声明与复算不一致"] = {
+        r.attestations["⚠ declared status differs from recomputed status"] = {
             "tsa_qualified": None,
             "eutl_ref": None,
-            "reason": f"包内声明 {claimed}，用本快照复算得 {v.qualified}。"
-                      "可信列表没有官方历史归档，两者不一致可能是资质在此期间"
-                      "变化所致，也可能是声明不实——本工具不替你判断。",
+            "reason": f"The bundle declares {claimed}; this snapshot gives {v.qualified}."
+                      " There is no official historical archive of the trusted lists, so"
+                      " the difference may mean the status changed in the meantime, or that"
+                      " the declaration is false. This tool does not decide which.",
         }
 
 
 def main() -> int:
-    p = argparse.ArgumentParser(description="验证 tg-attest 决策披露包")
-    p.add_argument("bundle", help="披露包 JSON 文件")
-    p.add_argument("--ca", help="信任根 PEM（须自行独立获得）")
-    p.add_argument("--json", action="store_true", help="以 JSON 输出结果")
+    p = argparse.ArgumentParser(description="Verify a tg-attest decision disclosure bundle.")
+    p.add_argument("bundle", help="disclosure bundle (JSON file)")
+    p.add_argument("--ca", help="trust root PEM (obtain it independently)")
+    p.add_argument("--json", action="store_true", help="print the result as JSON")
     p.add_argument("--eutl", metavar="SNAPSHOT",
-                   help="EUTL 快照路径。给了就独立复算包内的 eIDAS 合格状态声明，"
-                        "而不是照抄它。快照须由你自己构建："
-                        "python -m tg_attest.eutl_build")
+                   help="EUTL snapshot path. If given, the eIDAS qualified-status claim in"
+                        " the bundle is recomputed independently instead of being copied."
+                        " Build the snapshot yourself: python -m tg_attest.eutl_build")
     args = p.parse_args()
 
     bundle = json.load(open(args.bundle, encoding="utf-8"))
@@ -78,13 +79,13 @@ def main() -> int:
                          ensure_ascii=False, indent=2))
     else:
         rec = bundle["record"]
-        print(f"决策 seq={rec['seq']}  决策时间 {rec['decided_at']}")
-        print(f"  执行者 {rec['actor'].get('id')}  模型 {rec['model'].get('id')}")
-        print(f"  证据 {len(rec['evidence'])} 条，闸门 {len(rec['gates'])} 道")
+        print(f"Decision seq={rec['seq']}  decided at {rec['decided_at']}")
+        print(f"  actor {rec['actor'].get('id')}  model {rec['model'].get('id')}")
+        print(f"  evidence: {len(rec['evidence'])}, gates: {len(rec['gates'])}")
         print(r)
         if r.ok:
-            print(f"\n结论：该记录在 {r.gen_time} 之前即以此形态存在。")
-            print(f"      时间由 {r.tsa_subject} 签署。")
+            print(f"\nConclusion: this record existed in exactly this form before {r.gen_time}.")
+            print(f"            Timestamp signed by {r.tsa_subject}.")
     return 0 if r.ok else 1
 
 

@@ -94,7 +94,7 @@ def build_tsq(digest: bytes, *, nonce: int | None = None,
     换来 token 自包含，审计方不需要再去找 TSA 的证书。合规场景永远选自包含。
     """
     if len(digest) != 32:
-        raise ValueError("本实现固定 SHA-256，digest 必须 32 字节")
+        raise ValueError("this implementation uses SHA-256 only; digest must be 32 bytes")
     imprint = der_seq(der_seq(der_oid(SHA256_OID) + DER_NULL), der_octets(digest))
     parts = [der_int(1), imprint]
     if nonce is not None:
@@ -117,7 +117,7 @@ def _read_tlv(buf: bytes, i: int) -> tuple[int, bytes, int]:
     一份看起来能用的数据。
     """
     if i + 2 > len(buf):
-        raise ValueError("DER 截断：读不到 tag/length")
+        raise ValueError("DER truncated: cannot read tag/length")
     tag = buf[i]
     i += 1
     n = buf[i]
@@ -125,13 +125,13 @@ def _read_tlv(buf: bytes, i: int) -> tuple[int, bytes, int]:
     if n & 0x80:
         k = n & 0x7F
         if k == 0:
-            raise ValueError("DER 不定长编码不被支持")
+            raise ValueError("DER indefinite-length encoding is not supported")
         if i + k > len(buf):
-            raise ValueError("DER 截断：长度字段本身越界")
+            raise ValueError("DER truncated: the length field itself runs past the end")
         n = int.from_bytes(buf[i:i + k], "big")
         i += k
     if i + n > len(buf):
-        raise ValueError(f"DER 截断：声称 {n} 字节，实际只剩 {len(buf) - i}")
+        raise ValueError(f"DER truncated: declares {n} bytes, only {len(buf) - i} remain")
     return tag, buf[i:i + n], i + n
 
 
@@ -156,10 +156,10 @@ def parse_tsr(tsr: bytes) -> tuple[str, bytes | None]:
         # 剩下的字节必须自己就是一个完整的 TLV。不检查的话，任何尾随垃圾
         # 都会被当成 token 存下来，直到几个月后审计时才发现它不是。
         if token[0] != 0x30:
-            raise ValueError(f"token 不是 SEQUENCE（tag=0x{token[0]:02x}）")
+            raise ValueError(f"token is not a SEQUENCE (tag=0x{token[0]:02x})")
         _, _, end = _read_tlv(token, 0)
         if end != len(token):
-            raise ValueError(f"token 后有 {len(token) - end} 字节多余数据")
+            raise ValueError(f"{len(token) - end} bytes of trailing data after the token")
 
     return PKI_STATUS.get(status, f"unknown({status})"), token
 
@@ -372,29 +372,32 @@ def check_qualified(token: bytes, snapshot):
     from .eutl import Snapshot, Verdict
 
     if snapshot is None:
-        return Verdict(None, None, "未提供 EUTL 快照，未做合格性判定")
+        return Verdict(None, None, "no EUTL snapshot supplied; qualified status not determined")
     try:
         snap = snapshot if isinstance(snapshot, Snapshot) else Snapshot.load(str(snapshot))
     except Exception as e:                       # noqa: BLE001
-        return Verdict(None, None, f"EUTL 快照不可用：{type(e).__name__}: {e}")
+        return Verdict(None, None, f"EUTL snapshot unavailable: {type(e).__name__}: {e}")
 
     try:
         cert_der, gen = _signer_cert_and_gentime(token)
     except ImportError:
-        return Verdict(None, None, "未安装 [tsa]，取不到签名证书，未做合格性判定")
+        return Verdict(None, None, "[tsa] is not installed, so the signing certificate cannot"
+                                    " be read; qualified status not determined")
     except Exception as e:                       # noqa: BLE001
-        return Verdict(None, None, f"token 解析失败：{type(e).__name__}: {e}")
+        return Verdict(None, None, f"token could not be parsed: {type(e).__name__}: {e}")
     if cert_der is None:
-        return Verdict(None, None, "token 内找不到 SignerInfo 声称的签名证书，未做判定")
+        return Verdict(None, None, "the signing certificate named by SignerInfo is not in"
+                                    " the token; not determined")
     if gen is None:
-        return Verdict(None, None, "token 内没有 genTime，未做判定")
+        return Verdict(None, None, "the token has no genTime; not determined")
 
     try:
         facts, cert = _cert_facts(cert_der)
     except ImportError:
-        return Verdict(None, None, "未安装 [tsa]，无法解析证书，未做合格性判定")
+        return Verdict(None, None, "[tsa] is not installed, so the certificate cannot be"
+                                    " parsed; qualified status not determined")
     except Exception as e:                       # noqa: BLE001
-        return Verdict(None, None, f"证书解析失败：{type(e).__name__}: {e}")
+        return Verdict(None, None, f"certificate could not be parsed: {type(e).__name__}: {e}")
 
     if gen.tzinfo is None:
         gen = gen.replace(tzinfo=timezone.utc)
@@ -420,14 +423,14 @@ def _verify_at_write(token: bytes, expected_hash: str,
     except ImportError:
         return None, None                        # 没装 [tsa]：跳过，不算失败
     except Exception as e:                       # noqa: BLE001
-        return False, f"写入时校验：token 解析失败 {type(e).__name__}: {e}"
+        return False, f"write-time check: token could not be parsed {type(e).__name__}: {e}"
 
     if imprint != expected_hash:
-        return False, (f"写入时校验：token 盖的不是我们提交的哈希"
-                       f"（token 内 {imprint[:16]}… ≠ 提交 {expected_hash[:16]}…）")
+        return False, (f"write-time check: the token does not stamp the hash we submitted"
+                       f" (token has {imprint[:16]}…, submitted {expected_hash[:16]}…)")
     if nonce is not None and echoed != nonce:
-        return False, (f"写入时校验：nonce 回显不符（收到 {echoed}，发出 {nonce}）"
-                       f"——响应可能被替换或重放")
+        return False, (f"write-time check: nonce echo mismatch (received {echoed}, sent {nonce})"
+                       f" — the response may have been substituted or replayed")
     return True, None
 
 
@@ -479,7 +482,7 @@ def anchor_hash(hex_hash: str, tsa_url: str, *, timeout: float = 10.0,
     # 查到的是那时的列表，回答的是另一个问题。
     q = check_qualified(token, eutl)
     if q.qualified is False:
-        log.info("anchor at %s: TSA 非 eIDAS 合格服务 —— %s", tsa_url, q.reason)
+        log.info("anchor at %s: TSA is not an eIDAS qualified service — %s", tsa_url, q.reason)
 
     return Anchor(status=status,
                   token_b64=base64.b64encode(token).decode(),
@@ -539,19 +542,20 @@ class AnchorQueue:
 # ---------------------------------------------------------------------------
 
 VERIFY_HINT = """
-审计方验证有两条路，都不需要安装 tg-attest：
+An auditor has two ways to verify:
 
-  路线 A（推荐给监管/审计，零信任）——标准 openssl：
+  Route A (recommended for regulators and auditors; needs nothing from us) - stock openssl:
       openssl ts -verify -digest <epoch_hash> \\
           -in epoch_007.tsr -token_in \\
           -CAfile tsa_chain.pem
 
-  路线 B（程序化）——pip install tg-attest[tsa]，内部使用
-      cryptography + asn1crypto 校验 CMS 签名、证书链、
-      以及 messageImprint 与 epoch_hash 是否一致。
+  Route B (programmatic) - pip install tg-attest[tsa], which uses
+      cryptography + asn1crypto to check the CMS signature, the certificate chain,
+      and that messageImprint matches epoch_hash.
 
-刻意不把验证逻辑手写进本模块：CMS + X.509 链校验手搓等于自造漏洞，
-而这是一个以可信为卖点的产品，自造的密码学是最贵的技术债。
+The verification logic is deliberately not hand-written in this module. Hand-rolled CMS and
+X.509 chain validation would mean home-made vulnerabilities, and for a product whose point is
+trust, home-made cryptography is the most expensive technical debt there is.
 """
 
 # 打包时从这里删掉了两个东西，记在这里免得日后有人再加回来：

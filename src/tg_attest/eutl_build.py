@@ -208,33 +208,33 @@ def verify_tsl_signature(xml_bytes: bytes, trusted_cert_sha256: frozenset[str]) 
     try:
         root = etree.fromstring(xml_bytes, _parser())
     except Exception as e:                       # noqa: BLE001
-        return SignatureCheck(False, None, None, f"XML 解析失败：{type(e).__name__}: {e}")
+        return SignatureCheck(False, None, None, f"XML parse failed: {type(e).__name__}: {e}")
 
     sigs = root.findall(_D("Signature"))
     if len(sigs) != 1:
         return SignatureCheck(False, None, None,
-                              f"根元素下应恰好有 1 个 Signature，实际 {len(sigs)}")
+                              f"expected exactly 1 Signature under the root element, found {len(sigs)}")
     sig = sigs[0]
     si = sig.find(_D("SignedInfo"))
     if si is None:
-        return SignatureCheck(False, None, None, "Signature 缺 SignedInfo")
+        return SignatureCheck(False, None, None, "Signature has no SignedInfo")
 
     # ---- 2. 引用与变换形状 ----
     refs = si.findall(_D("Reference"))
     doc_refs = [r for r in refs if (r.get("URI") or "") == ""]
     if len(doc_refs) != 1:
         return SignatureCheck(False, None, None,
-                              f'应恰好有 1 个 URI="" 的 Reference，实际 {len(doc_refs)}')
+                              f'expected exactly 1 Reference with URI="", found {len(doc_refs)}')
     dref = doc_refs[0]
     tsets = dref.findall(_D("Transforms"))
     if len(tsets) != 1:
         return SignatureCheck(False, None, None,
-                              f"该 Reference 应恰好有 1 个 Transforms，实际 {len(tsets)}")
+                              f"expected exactly 1 Transforms in that Reference, found {len(tsets)}")
     tl = tsets[0].findall(_D("Transform"))
     algs = [t.get("Algorithm") for t in tl]
     if len(tl) != 2 or algs[0] != ENVELOPED or algs[1] not in (EXC_C14N, EXC_C14N_WC):
         return SignatureCheck(False, None, None,
-                              f"变换链不符合 CID (EU) 2025/2164 的要求：{algs}")
+                              f"transform chain does not meet the requirements of CID (EU) 2025/2164: {algs}")
 
     # ---- 3. 文档摘要 ----
     root2 = etree.fromstring(xml_bytes, _parser())
@@ -242,11 +242,11 @@ def verify_tsl_signature(xml_bytes: bytes, trusted_cert_sha256: frozenset[str]) 
     dm = dref.find(_D("DigestMethod"))
     if dm is None or dm.get("Algorithm") not in DIG:
         return SignatureCheck(False, None, None,
-                              f"不认识的摘要算法：{dm.get('Algorithm') if dm is not None else None}")
+                              f"unknown digest algorithm: {dm.get('Algorithm') if dm is not None else None}")
     h = hashes.Hash(DIG[dm.get("Algorithm")]())
     h.update(_c14n(root2, _prefix_list(tl[1])))
     if base64.b64encode(h.finalize()).decode() != (dref.find(_D("DigestValue")).text or "").strip():
-        return SignatureCheck(False, None, None, "文档摘要与 Reference 不一致")
+        return SignatureCheck(False, None, None, "document digest does not match the Reference")
 
     # ---- 4. 其余引用 ----
     by_id = {}
@@ -260,28 +260,28 @@ def verify_tsl_signature(xml_bytes: bytes, trusted_cert_sha256: frozenset[str]) 
         if uri == "":
             continue
         if not uri.startswith("#"):
-            return SignatureCheck(False, None, None, f"不允许外部引用：{uri}")
+            return SignatureCheck(False, None, None, f"external references are not allowed: {uri}")
         target = by_id.get(uri[1:])
         if target is None:
-            return SignatureCheck(False, None, None, f"引用目标不存在：{uri}")
+            return SignatureCheck(False, None, None, f"reference target does not exist: {uri}")
         ts = r.find(_D("Transforms"))
         pl = _prefix_list(ts.findall(_D("Transform"))[-1]) if ts is not None and len(ts) else None
         dm2 = r.find(_D("DigestMethod")).get("Algorithm")
         if dm2 not in DIG:
-            return SignatureCheck(False, None, None, f"不认识的摘要算法：{dm2}")
+            return SignatureCheck(False, None, None, f"unknown digest algorithm: {dm2}")
         h2 = hashes.Hash(DIG[dm2]())
         h2.update(_c14n(target, pl))
         if base64.b64encode(h2.finalize()).decode() != (r.find(_D("DigestValue")).text or "").strip():
-            return SignatureCheck(False, None, None, f"引用 {uri} 摘要不一致")
+            return SignatureCheck(False, None, None, f"digest mismatch for reference {uri}")
 
     # ---- 5. SignedInfo 签名 ----
     cm = si.find(_D("CanonicalizationMethod"))
     if cm is None or cm.get("Algorithm") not in (EXC_C14N, EXC_C14N_WC):
         return SignatureCheck(False, None, None,
-                              f"SignedInfo 规范化方法不受支持：{cm.get('Algorithm') if cm is not None else None}")
+                              f"unsupported SignedInfo canonicalization method: {cm.get('Algorithm') if cm is not None else None}")
     sm = si.find(_D("SignatureMethod")).get("Algorithm")
     if sm not in SIG:
-        return SignatureCheck(False, None, None, f"不认识的签名算法：{sm}")
+        return SignatureCheck(False, None, None, f"unknown signature algorithm: {sm}")
     hash_cls, is_pss = SIG[sm]
     si_octets = _c14n(si, _prefix_list(cm))
     sigval = base64.b64decode("".join((sig.find(_D("SignatureValue")).text or "").split()))
@@ -293,9 +293,9 @@ def verify_tsl_signature(xml_bytes: bytes, trusted_cert_sha256: frozenset[str]) 
         except Exception:                        # noqa: BLE001
             continue
     if not certs:
-        return SignatureCheck(False, None, None, "KeyInfo 里没有 X509Certificate")
+        return SignatureCheck(False, None, None, "KeyInfo has no X509Certificate")
 
-    last = "没有证书通过验证"
+    last = "no certificate passed verification"
     for der in certs:
         try:
             cert = x509.load_der_x509_certificate(der)
@@ -317,10 +317,10 @@ def verify_tsl_signature(xml_bytes: bytes, trusted_cert_sha256: frozenset[str]) 
                                                 int.from_bytes(sigval[n:], "big")),
                            si_octets, ec.ECDSA(hash_cls()))
             else:
-                last = f"不支持的密钥类型 {type(pub).__name__}"
+                last = f"unsupported key type {type(pub).__name__}"
                 continue
         except InvalidSignature:
-            last = "签名值与 SignedInfo 不符"
+            last = "signature value does not match SignedInfo"
             continue
         except Exception as e:                   # noqa: BLE001
             last = f"{type(e).__name__}: {e}"
@@ -330,9 +330,9 @@ def verify_tsl_signature(xml_bytes: bytes, trusted_cert_sha256: frozenset[str]) 
         fp = hashlib.sha256(der).hexdigest()
         if fp not in trusted_cert_sha256:
             return SignatureCheck(False, der, fp,
-                                  f"签名证书 {fp[:16]}… 不在可信集合内（该集合共 "
-                                  f"{len(trusted_cert_sha256)} 张）")
-        return SignatureCheck(True, der, fp, f"验签通过（{sm.rsplit('#', 1)[-1]}）")
+                                  f"signing certificate {fp[:16]}… is not in the trusted set (the set has "
+                                  f"{len(trusted_cert_sha256)} certificates)")
+        return SignatureCheck(True, der, fp, f"signature verified ({sm.rsplit('#', 1)[-1]})")
 
     return SignatureCheck(False, None, None, last)
 
@@ -459,8 +459,8 @@ def parse_trusted_list(xml_bytes: bytes, cc: str) -> ParsedList:
 
     if out.tsl_version != EXPECTED_TSL_VERSION:
         out.warnings.append(
-            f"TSLVersionIdentifier={out.tsl_version!r}，期望 {EXPECTED_TSL_VERSION!r}"
-            "（TLv6 自 2026-04-29 起适用，无共存期）")
+            f"TSLVersionIdentifier={out.tsl_version!r}, expected {EXPECTED_TSL_VERSION!r}"
+            " (TLv6 applies from 2026-04-29 with no transition period)")
 
     idx = 0
     for tsp in root.iter(_T("TrustServiceProvider")):
@@ -487,12 +487,12 @@ def parse_trusted_list(xml_bytes: bytes, cc: str) -> ParsedList:
             if der is None:
                 # 没有证书就无法做公钥匹配。记一条警告而不是悄悄丢掉——
                 # "少了一条目"和"这条目不合格"在结果上看不出区别。
-                out.warnings.append(f"{tsp_names[:1]} 的一条 {sti} 条目没有 X509Certificate，已跳过")
+                out.warnings.append(f"a {sti} entry of {tsp_names[:1]} has no X509Certificate; skipped")
                 continue
             try:
                 cert = x509.load_der_x509_certificate(der)
             except Exception as e:               # noqa: BLE001
-                out.warnings.append(f"证书解析失败并跳过：{type(e).__name__}: {e}")
+                out.warnings.append(f"certificate could not be parsed and was skipped: {type(e).__name__}: {e}")
                 continue
 
             spki = cert.public_key().public_bytes(
@@ -515,9 +515,10 @@ def parse_trusted_list(xml_bytes: bytes, cc: str) -> ParsedList:
             # 但警告会进快照，不会被吞掉。
             desc = [_parse_dt(t) for t, _ in hist]
             if any(desc[i] < desc[i + 1] for i in range(len(desc) - 1)):
-                out.warnings.append(f"{tsp_names[:1]} 的一条 {sti} 条目历史顺序不符合降序要求")
+                out.warnings.append(f"a {sti} entry of {tsp_names[:1]} has history not in the required"
+                                     " descending order")
             if len({d.isoformat() for d in desc}) != len(desc):
-                out.warnings.append(f"{tsp_names[:1]} 的一条 {sti} 条目历史存在重复时刻")
+                out.warnings.append(f"a {sti} entry of {tsp_names[:1]} has duplicate history times")
 
             timeline = sorted(hist, key=lambda kv: _parse_dt(kv[0]))
             if cur_status and cur_start:
@@ -525,7 +526,7 @@ def parse_trusted_list(xml_bytes: bytes, cc: str) -> ParsedList:
             timeline = [(_parse_dt(t).astimezone(timezone.utc).isoformat(), s)
                         for t, s in timeline]
             if not timeline:
-                out.warnings.append(f"{tsp_names[:1]} 的一条 {sti} 条目没有任何状态时间点，已跳过")
+                out.warnings.append(f"a {sti} entry of {tsp_names[:1]} has no status dates; skipped")
                 continue
 
             idx += 1
@@ -574,9 +575,9 @@ def build_snapshot(*, lotl_url: str = LOTL_URL, timeout: float = 60.0,
         # LOTL 验不过就必须停。没有 LOTL 就没有各国列表的信任根，
         # 继续下去构建出来的东西只是一堆下载来的 XML。
         raise TrustedListError(
-            f"LOTL 验签失败，拒绝构建快照：{chk.detail}。"
-            f"信任根为 OJ C/2026/1944 公布的 {len(LOTL_SIGNING_CERT_SHA256)} 张证书"
-            f"（{OJ_REFERENCE}）")
+            f"LOTL signature verification failed; refusing to build the snapshot: {chk.detail}."
+            f" The trust roots are the {len(LOTL_SIGNING_CERT_SHA256)} certificates published"
+            f" in OJ C/2026/1944 ({OJ_REFERENCE})")
 
     pointers = parse_lotl_pointers(lotl_bytes)
     from lxml import etree
@@ -609,25 +610,25 @@ def build_snapshot(*, lotl_url: str = LOTL_URL, timeout: float = 60.0,
         if only and p.cc not in only:
             continue
         if not p.cert_sha256:
-            snap["unavailable"][p.cc] = "LOTL 未为该国登记签名证书"
+            snap["unavailable"][p.cc] = "the LOTL lists no signing certificate for this Member State"
             continue
         try:
             raw = fetch(p.url, timeout=timeout)
         except Exception as e:                   # noqa: BLE001
-            snap["unavailable"][p.cc] = f"下载失败 {type(e).__name__}: {e}"
-            log.warning("EUTL %s 下载失败：%s", p.cc, e)
+            snap["unavailable"][p.cc] = f"download failed {type(e).__name__}: {e}"
+            log.warning("EUTL %s download failed: %s", p.cc, e)
             continue
 
         c = verify_tsl_signature(raw, p.cert_sha256)
         if not c.ok:
-            snap["unavailable"][p.cc] = f"验签失败：{c.detail}"
-            log.warning("EUTL %s 验签失败：%s", p.cc, c.detail)
+            snap["unavailable"][p.cc] = f"signature verification failed: {c.detail}"
+            log.warning("EUTL %s signature verification failed: %s", p.cc, c.detail)
             continue
 
         try:
             parsed = parse_trusted_list(raw, p.cc)
         except Exception as e:                   # noqa: BLE001
-            snap["unavailable"][p.cc] = f"解析失败 {type(e).__name__}: {e}"
+            snap["unavailable"][p.cc] = f"parse failed {type(e).__name__}: {e}"
             continue
 
         svcs = [s for s in parsed.services
@@ -646,8 +647,8 @@ def build_snapshot(*, lotl_url: str = LOTL_URL, timeout: float = 60.0,
         snap["services"].extend(svcs)
         for w in parsed.warnings:
             snap["warnings"].append(f"{p.cc}: {w}")
-        log.info("EUTL %s：%d 条 %s 条目", p.cc, len(svcs),
-                 "QTST" if qtst_only else "TSA 家族")
+        log.info("EUTL %s: %d %s entries", p.cc, len(svcs),
+                 "QTST" if qtst_only else "TSA-family")
 
     return snap
 
@@ -676,12 +677,13 @@ def main(argv: list[str] | None = None) -> int:
 
     p = argparse.ArgumentParser(
         prog="python -m tg_attest.eutl_build",
-        description="构建 EU 可信列表快照，供写入路径做盖戳时点的合格性判定")
-    p.add_argument("-o", "--out", default="eutl_snapshot.json", help="输出路径")
-    p.add_argument("--only", help="只取这些成员国，逗号分隔，如 DE,FR,IT")
+        description="Build an EU trusted list snapshot. The write path uses it to determine"
+                    " qualified status at stamping time.")
+    p.add_argument("-o", "--out", default="eutl_snapshot.json", help="output path")
+    p.add_argument("--only", help="only these Member States, comma-separated, e.g. DE,FR,IT")
     p.add_argument("--timeout", type=float, default=60.0)
     p.add_argument("--all-tsa-types", action="store_true",
-                   help="连非合格的 TSA 家族条目一并收录（默认只收 QTST）")
+                   help="also include non-qualified TSA-family entries (default: QTST only)")
     p.add_argument("-q", "--quiet", action="store_true")
     a = p.parse_args(argv)
 
@@ -694,19 +696,19 @@ def main(argv: list[str] | None = None) -> int:
     write_snapshot(snap, a.out)
 
     n_terr, n_svc = len(snap["territories"]), len(snap["services"])
-    print(f"\n快照已写入 {a.out}")
-    print(f"  成员国 {n_terr} 个，服务条目 {n_svc} 条")
-    print(f"  LOTL 序号 {snap['lotl']['sequence_number']}，"
-          f"摘要 {snap['lotl']['sha256'][:16]}…")
+    print(f"\nSnapshot written to {a.out}")
+    print(f"  Member States: {n_terr}, service entries: {n_svc}")
+    print(f"  LOTL sequence number {snap['lotl']['sequence_number']}, "
+          f"digest {snap['lotl']['sha256'][:16]}…")
     if snap["unavailable"]:
         # 这一段必须打出来，而且不能只在 -v 下打。取不到的成员国在查询时
         # 一律返回「未查」，使用者有权知道自己的覆盖面缺了哪几块。
-        print(f"  ⚠ 未能取得 {len(snap['unavailable'])} 个成员国的列表，"
-              f"对这些国家的 TSA 将返回「未查」而非「不合格」：")
+        print(f"  ⚠ Could not obtain the lists of {len(snap['unavailable'])} Member States."
+              f" TSAs there will get 'not checked', not 'not qualified':")
         for cc, why in sorted(snap["unavailable"].items()):
             print(f"      {cc}: {why[:100]}")
     if snap["warnings"]:
-        print(f"  ⚠ {len(snap['warnings'])} 条解析警告（见快照内 warnings 字段）")
+        print(f"  ⚠ {len(snap['warnings'])} parse warnings (see the warnings field in the snapshot)")
     return 0
 
 

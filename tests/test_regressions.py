@@ -50,8 +50,8 @@ def test_regression_empty_checks_must_not_pass(bundle, ca_pem):
     assert r.errors
     assert r.missing, "时间戳侧一项都没跑到，missing 必须非空"
     # 记录层那两项确实是通过的。它们通过并不能让整体通过，这正是要点。
-    assert r.checks["记录内容哈希自洽"] is True
-    assert r.checks["Merkle 包含证明有效"] is True
+    assert r.checks["record content hash is self-consistent"] is True
+    assert r.checks["Merkle inclusion proof is valid"] is True
 
 
 def test_regression_empty_checks_must_not_pass_at_token_level(ca_pem):
@@ -91,8 +91,8 @@ def test_regression_rsassa_pkcs1v15_signature_actually_verified(rsa_token):
     r = verify_token(base64.b64decode(rsa_token["tsa_token"]),
                      rsa_token["epoch_hash"], None)
 
-    assert "TSA 签名有效" in r.checks, "验签这一步根本没跑到"
-    assert r.checks["TSA 签名有效"] is True
+    assert "TSA signature is valid" in r.checks, "验签这一步根本没跑到"
+    assert r.checks["TSA signature is valid"] is True
     assert not any("Hash algorithm not known" in e for e in r.errors), r.errors
 
 
@@ -102,7 +102,7 @@ def test_regression_rsa_token_tamper_still_rejected(rsa_token):
     raw[-1] ^= 0xFF
     r = verify_token(bytes(raw), rsa_token["epoch_hash"], None)
     assert r.ok is False
-    assert r.checks.get("TSA 签名有效") is not True
+    assert r.checks.get("TSA signature is valid") is not True
 
 
 def test_regression_cross_tsa_root_must_fail():
@@ -135,7 +135,7 @@ def test_regression_cross_tsa_root_must_fail():
             continue
         r = verify_token(tok, ehash, roots["freetsa"])
         assert r.ok is False, f"用 freetsa 的根验 {name} 的 token 竟然通过了"
-        assert r.checks.get("证书链至可信根") is False, \
+        assert r.checks.get("certificate chains to a trusted root") is False, \
             f"{name}：链校验没有给出 False（可能压根没跑）"
 
 
@@ -149,7 +149,7 @@ def test_regression_cross_tsa_token_swap_must_fail(bundle, ca_pem):
     bundle["tsa_token"] = other["tsa_token"]
     r = verify_bundle(bundle, ca_pem)
     assert r.ok is False
-    assert r.checks["时间戳/messageImprint 匹配 epoch_hash"] is False
+    assert r.checks["timestamp/messageImprint matches epoch_hash"] is False
 
 
 # ===========================================================================

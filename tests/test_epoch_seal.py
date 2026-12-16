@@ -110,7 +110,7 @@ def test_first_epoch_links_to_genesis():
 def test_sealing_twice_without_new_records_raises():
     led = make_ledger()
     led.seal_epoch()
-    with pytest.raises(ValueError, match="没有新记录"):
+    with pytest.raises(ValueError, match="no new records"):
         led.seal_epoch()
 
 
@@ -145,7 +145,7 @@ def test_epoch_chain_break_is_detected():
     led.seal_epoch()
     led._epochs[1] = EpochSeal(**{**asdict(led._epochs[1]),
                                   "prev_epoch_hash": "00" * 32})
-    assert any("周期链断裂" in p for p in led.verify())
+    assert any("epoch chain broken" in p for p in led.verify())
     assert seal0.epoch_hash() != "00" * 32
 
 

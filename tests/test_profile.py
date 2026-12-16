@@ -4,13 +4,13 @@
 
 哈希链证明「这条记录没被改过」。它不证明「当初记全了」。集成方忘了传
 evidence，你会得到一条 record_hash 正确、前向链完好、Merkle 根匹配、
-TSA 签名有效的记录——里面什么证据都没有。led.verify() 返回 []，
+TSA signature is valid的记录——里面什么证据都没有。led.verify() 返回 []，
 验证器打印「通过」。密码学在这里帮不上任何忙：它保护内容的不变性，
 不保护内容的存在性。
 
 profile 把这个缺口从「不可见」变成两件具体的事：
   写入时  —— 不满足就抛 ProfileViolation，什么也不写进去
-  验证时  —— 「记录满足所声明的完整性档案」是一项必需检查
+  验证时  —— 「record satisfies its declared integrity profile」是一项必需检查
 
 档案名本身参与哈希，所以「我声明遵循 eu-ai-act」这句话事后改不动。
 
@@ -106,14 +106,14 @@ def test_eu_profile_requires_evidence():
     """这一条就是 actor=None 那个发现的正面回答：
     声明了 eu-ai-act 却没有证据，写不进去。"""
     led = Ledger()
-    with pytest.raises(ProfileViolation, match="至少 1 条证据"):
+    with pytest.raises(ProfileViolation, match="at least 1 evidence item"):
         append(led, gates=GATES, profile="eu-ai-act")
     assert led._records == []
 
 
 def test_eu_profile_requires_gates():
     led = Ledger()
-    with pytest.raises(ProfileViolation, match="至少 1 道闸门"):
+    with pytest.raises(ProfileViolation, match="at least 1 gate"):
         append(led, evidence=EV, profile="eu-ai-act")
     assert led._records == []
 
@@ -146,7 +146,7 @@ def test_eu_profile_checks_every_evidence_item_not_just_the_first():
 @pytest.mark.parametrize("name", ["", "unknown", "EU-AI-ACT", "minimal ", None, 7])
 def test_unknown_profile_is_rejected(name):
     """认不出的档案名不能当成「那就按最宽松的算」。"""
-    with pytest.raises(ProfileViolation, match="未知的完整性档案"):
+    with pytest.raises(ProfileViolation, match="unknown integrity profile"):
         append(Ledger(), profile=name)
 
 
@@ -184,7 +184,7 @@ def test_mixed_profiles_in_one_ledger_are_fine():
 # --- 验证路径 -------------------------------------------------------------
 
 def test_profile_check_is_a_required_check():
-    assert "记录满足所声明的完整性档案" in BUNDLE_REQUIRED_CHECKS
+    assert "record satisfies its declared integrity profile" in BUNDLE_REQUIRED_CHECKS
 
 
 def test_shipped_fixture_declares_eu_ai_act_and_satisfies_it(bundle, ca_pem):
@@ -193,13 +193,13 @@ def test_shipped_fixture_declares_eu_ai_act_and_satisfies_it(bundle, ca_pem):
     assert bundle["record"]["profile"] == "eu-ai-act"
     r = verify_bundle(bundle, ca_pem)
     assert r.ok is True
-    assert r.checks["记录满足所声明的完整性档案"] is True
+    assert r.checks["record satisfies its declared integrity profile"] is True
 
 
 def test_bundle_claiming_eu_profile_with_no_evidence_fails_verification(bundle, ca_pem):
     """核心用例：一条声明了 eu-ai-act 但证据为空的记录，验证必须失败。
 
-    构造时把 record_hash 一起重算，所以「记录内容哈希自洽」仍然通过——
+    构造时把 record_hash 一起重算，所以「record content hash is self-consistent」仍然通过——
     挡住它的只有档案检查这一项。密码学完好，内容是空的。
     """
     bundle["record"]["evidence"] = []
@@ -207,9 +207,9 @@ def test_bundle_claiming_eu_profile_with_no_evidence_fails_verification(bundle, 
 
     r = verify_bundle(bundle, ca_pem)
     assert r.ok is False
-    assert r.checks["记录内容哈希自洽"] is True, "哈希这一层本来就该通过"
-    assert r.checks["记录满足所声明的完整性档案"] is False
-    assert any("至少 1 条证据" in e for e in r.errors)
+    assert r.checks["record content hash is self-consistent"] is True, "哈希这一层本来就该通过"
+    assert r.checks["record satisfies its declared integrity profile"] is False
+    assert any("at least 1 evidence item" in e for e in r.errors)
 
 
 def test_bundle_with_downgraded_profile_fails_the_hash_check(bundle, ca_pem):
@@ -218,7 +218,7 @@ def test_bundle_with_downgraded_profile_fails_the_hash_check(bundle, ca_pem):
     bundle["record"]["profile"] = "minimal"
     r = verify_bundle(bundle, ca_pem)
     assert r.ok is False
-    assert r.checks["记录内容哈希自洽"] is False
+    assert r.checks["record content hash is self-consistent"] is False
 
 
 def test_bundle_with_unknown_profile_fails(bundle, ca_pem):
@@ -226,7 +226,7 @@ def test_bundle_with_unknown_profile_fails(bundle, ca_pem):
     bundle["record_hash"] = hash_obj(bundle["record"])
     r = verify_bundle(bundle, ca_pem)
     assert r.ok is False
-    assert r.checks["记录满足所声明的完整性档案"] is False
+    assert r.checks["record satisfies its declared integrity profile"] is False
 
 
 def test_bundle_missing_the_profile_field_fails(bundle, ca_pem):
@@ -234,7 +234,7 @@ def test_bundle_missing_the_profile_field_fails(bundle, ca_pem):
     bundle["record_hash"] = hash_obj(bundle["record"])
     r = verify_bundle(bundle, ca_pem)
     assert r.ok is False
-    assert r.checks["记录满足所声明的完整性档案"] is False
+    assert r.checks["record satisfies its declared integrity profile"] is False
 
 
 @pytest.mark.parametrize("field", ["as_of", "observed_at", "value_hash", "source_id"])
@@ -243,7 +243,7 @@ def test_bundle_with_an_incomplete_evidence_item_fails(bundle, ca_pem, field):
     bundle["record_hash"] = hash_obj(bundle["record"])
     r = verify_bundle(bundle, ca_pem)
     assert r.ok is False
-    assert r.checks["记录满足所声明的完整性档案"] is False
+    assert r.checks["record satisfies its declared integrity profile"] is False
 
 
 def test_cli_reports_a_profile_violation(tmp_path, ca_pem):
@@ -262,9 +262,9 @@ def test_cli_reports_a_profile_violation(tmp_path, ca_pem):
     out = subprocess.run([sys.executable, "-m", "tg_attest.cli", str(p), "--ca", str(ca)],
                          capture_output=True, text=True)
     assert out.returncode == 1
-    assert "✗ 记录满足所声明的完整性档案" in out.stdout
-    assert "至少 1 道闸门" in out.stdout
-    assert "通过" not in out.stdout.split("\n")[3]
+    assert "✗ record satisfies its declared integrity profile" in out.stdout
+    assert "at least 1 gate" in out.stdout
+    assert "PASS" not in out.stdout.split("\n")[3]
 
 
 # --- profile 挡不住什么（诚实记录） ---------------------------------------

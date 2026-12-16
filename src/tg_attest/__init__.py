@@ -55,10 +55,11 @@ __all__ = [
 _VERIFY_PATH = frozenset({"verify_token", "verify_bundle", "export_bundle"})
 
 _MISSING = (
-    "{name} 属于验证路径，需要附加依赖：pip install tg-attest[tsa]\n"
-    "写入路径（Ledger / EvidenceRef / anchor_hash / AnchorQueue）不受影响，"
-    "零依赖可用。\n"
-    "另一条路是完全不装本库，用标准 openssl 验证："
+    "{name} is part of the verification path and needs extra dependencies:"
+    " pip install tg-attest[tsa]\n"
+    "The write path (Ledger / EvidenceRef / anchor_hash / AnchorQueue) is not affected"
+    " and works with zero dependencies.\n"
+    "Alternatively, verify with stock openssl without installing this library: "
     "openssl ts -verify -digest <epoch_hash> -in epoch.tsr -token_in -CAfile <ca>"
 )
 

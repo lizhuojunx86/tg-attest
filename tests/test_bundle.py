@@ -47,16 +47,16 @@ def test_fixture_bundle_verifies(bundle, ca_pem):
 def test_every_link_in_the_chain_is_actually_checked(bundle, ca_pem):
     """九项检查，逐条点名。少一项就是少一环，而链条的强度等于最弱一环。"""
     r = verify_bundle(bundle, ca_pem)
-    for name in ["记录内容哈希自洽",
-                 "记录满足所声明的完整性档案",
-                 "Merkle 包含证明有效",
-                 "时间戳/eContentType 为 id-ct-TSTInfo",
-                 "时间戳/messageImprint 匹配 epoch_hash",
-                 "时间戳/EKU 仅含 timeStamping",
-                 "时间戳/EKU 扩展为 critical",
-                 "时间戳/signedAttrs.message-digest 匹配内容",
-                 "时间戳/TSA 签名有效",
-                 "时间戳/证书链至可信根"]:
+    for name in ["record content hash is self-consistent",
+                 "record satisfies its declared integrity profile",
+                 "Merkle inclusion proof is valid",
+                 "timestamp/eContentType is id-ct-TSTInfo",
+                 "timestamp/messageImprint matches epoch_hash",
+                 "timestamp/EKU contains only timeStamping",
+                 "timestamp/EKU extension is critical",
+                 "timestamp/signedAttrs.message-digest matches content",
+                 "timestamp/TSA signature is valid",
+                 "timestamp/certificate chains to a trusted root"]:
         assert r.checks.get(name) is True, f"缺少或未通过：{name}"
 
 
@@ -96,7 +96,7 @@ def test_no_ca_bundle_is_not_a_pass(bundle):
     """「没有信任根也算通过」是最常见的误用。刻意拒绝。"""
     r = verify_bundle(bundle, None)
     assert r.ok is False
-    assert any("信任根" in e for e in r.errors)
+    assert any("trust root" in e for e in r.errors)
 
 
 def test_wrong_ca_is_rejected(bundle, tmp_path):
@@ -120,7 +120,7 @@ def test_wrong_ca_is_rejected(bundle, tmp_path):
 
     r = verify_bundle(bundle, pem)
     assert r.ok is False
-    assert r.checks.get("时间戳/证书链至可信根") is False
+    assert r.checks.get("timestamp/certificate chains to a trusted root") is False
 
 
 # --- 反向：篡改包内容 -----------------------------------------------------
@@ -136,7 +136,7 @@ def test_tampering_the_record_breaks_the_content_hash(bundle, ca_pem, path, valu
     bundle[path[0]][path[1]] = value
     r = verify_bundle(bundle, ca_pem)
     assert r.ok is False
-    assert r.checks["记录内容哈希自洽"] is False
+    assert r.checks["record content hash is self-consistent"] is False
 
 
 def test_tampering_the_evidence_as_of_is_caught(bundle, ca_pem):
@@ -144,7 +144,7 @@ def test_tampering_the_evidence_as_of_is_caught(bundle, ca_pem):
     bundle["record"]["evidence"][0]["as_of"] = "2026-05-03T20:00:00+00:00"
     r = verify_bundle(bundle, ca_pem)
     assert r.ok is False
-    assert r.checks["记录内容哈希自洽"] is False
+    assert r.checks["record content hash is self-consistent"] is False
 
 
 def test_recomputing_record_hash_is_stopped_by_the_merkle_proof(bundle, ca_pem):
@@ -153,8 +153,8 @@ def test_recomputing_record_hash_is_stopped_by_the_merkle_proof(bundle, ca_pem):
     bundle["record_hash"] = hash_obj(bundle["record"])
     r = verify_bundle(bundle, ca_pem)
     assert r.ok is False
-    assert r.checks["记录内容哈希自洽"] is True     # 这一层被绕过了
-    assert r.checks["Merkle 包含证明有效"] is False  # 这一层没有
+    assert r.checks["record content hash is self-consistent"] is True     # 这一层被绕过了
+    assert r.checks["Merkle inclusion proof is valid"] is False  # 这一层没有
 
 
 def test_forging_the_merkle_root_is_stopped_by_the_timestamp(bundle, ca_pem):
@@ -175,9 +175,9 @@ def test_forging_the_merkle_root_is_stopped_by_the_timestamp(bundle, ca_pem):
 
     r = verify_bundle(bundle, ca_pem)
     assert r.ok is False
-    assert r.checks["记录内容哈希自洽"] is True
-    assert r.checks["Merkle 包含证明有效"] is True
-    assert r.checks["时间戳/messageImprint 匹配 epoch_hash"] is False
+    assert r.checks["record content hash is self-consistent"] is True
+    assert r.checks["Merkle inclusion proof is valid"] is True
+    assert r.checks["timestamp/messageImprint matches epoch_hash"] is False
 
 
 @pytest.mark.parametrize("field", ["epoch_id", "start_seq", "end_seq",
@@ -186,14 +186,14 @@ def test_tampering_any_epoch_field_breaks_the_imprint(bundle, ca_pem, field):
     bundle["epoch"][field] = 999 if isinstance(bundle["epoch"][field], int) else "x"
     r = verify_bundle(bundle, ca_pem)
     assert r.ok is False
-    assert r.checks["时间戳/messageImprint 匹配 epoch_hash"] is False
+    assert r.checks["timestamp/messageImprint matches epoch_hash"] is False
 
 
 def test_tampering_the_proof_is_caught(bundle, ca_pem):
     bundle["proof"][0][1] = "ab" * 32
     r = verify_bundle(bundle, ca_pem)
     assert r.ok is False
-    assert r.checks["Merkle 包含证明有效"] is False
+    assert r.checks["Merkle inclusion proof is valid"] is False
 
 
 # --- 反向：token 层面 -----------------------------------------------------
@@ -213,7 +213,7 @@ def test_empty_token_is_not_a_pass(bundle, ca_pem):
     bundle["tsa_token"] = ""
     r = verify_bundle(bundle, ca_pem)
     assert r.ok is False
-    assert any("无时间戳" in e for e in r.errors)
+    assert any("no timestamp token" in e for e in r.errors)
 
 
 def test_missing_token_is_not_a_pass(bundle, ca_pem):
@@ -226,7 +226,7 @@ def test_token_for_a_different_hash_is_rejected(bundle, ca_pem):
     """真 token、真签名，但盖的是别的哈希。"""
     r = verify_token(base64.b64decode(bundle["tsa_token"]), "ab" * 32, ca_pem)
     assert r.ok is False
-    assert r.checks["messageImprint 匹配 epoch_hash"] is False
+    assert r.checks["messageImprint matches epoch_hash"] is False
 
 
 def test_truncated_token_is_not_a_pass(bundle, ca_pem):
@@ -319,7 +319,7 @@ def test_cli_exit_zero_on_valid(tmp_path, bundle_json, ca_pem):
     ca.write_bytes(ca_pem)
     r = _cli(str(p), "--ca", str(ca))
     assert r.returncode == 0, r.stdout + r.stderr
-    assert "通过" in r.stdout
+    assert "PASS" in r.stdout
 
 
 def test_cli_exit_one_without_ca(tmp_path, bundle_json):
@@ -399,3 +399,24 @@ def test_verify_block_is_the_auditor_facing_contract(bundle):
     ]
     assert "openssl ts" in v["openssl"]
     assert "信任根" in v["note"] and "不得使用本包内" in v["note"]
+
+
+def test_newly_exported_verify_block_is_in_english(tmp_path):
+    """Since 0.3.0 export_bundle writes the auditor-facing _verify text in English.
+
+    The committed fixture above predates 0.3.0 and keeps its original wording; this pins
+    what a bundle exported today says, including the trust-root warning.
+    """
+    from helpers import make_ledger
+    from tg_attest.verify import export_bundle
+
+    led = make_ledger()
+    led.seal_epoch()
+    p = tmp_path / "b.json"
+    export_bundle(led, 0, str(p), allow_unanchored=True)
+    v = json.loads(p.read_text(encoding="utf-8"))["_verify"]
+    assert v["spec"] == "tg-attest/1"
+    assert "trust root independently" in v["note"]
+    assert "Do not use any certificate supplied with this bundle" in v["note"]
+    assert v["warning"].startswith("Not anchored:")
+    assert not any("一" <= ch <= "鿿" for ch in json.dumps(v, ensure_ascii=False))

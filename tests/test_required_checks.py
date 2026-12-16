@@ -38,7 +38,7 @@ def test_bundle_list_contains_every_token_check():
     """bundle 清单必须完整包含 token 清单，否则「记录层过了、
     时间戳层少查一项」这种组合会溜过去。"""
     for c in TOKEN_REQUIRED_CHECKS:
-        assert f"时间戳/{c}" in BUNDLE_REQUIRED_CHECKS
+        assert f"timestamp/{c}" in BUNDLE_REQUIRED_CHECKS
 
 
 def test_actual_run_produces_exactly_the_required_checks(bundle, ca_pem):
@@ -143,16 +143,16 @@ def test_without_ca_the_chain_check_is_missing_not_faked(bundle):
     现在它就该是 missing——没跑就是没跑。"""
     r = verify_bundle(bundle, None)
     assert r.ok is False
-    assert "时间戳/证书链至可信根" in r.missing
-    assert "时间戳/证书链至可信根" not in r.checks
-    assert any("信任根" in e for e in r.errors)
+    assert "timestamp/certificate chains to a trusted root" in r.missing
+    assert "timestamp/certificate chains to a trusted root" not in r.checks
+    assert any("trust root" in e for e in r.errors)
 
 
 def test_str_output_shows_missing_checks(bundle):
     """人眼看到的输出里也必须有 missing。只在 JSON 里有等于没有。"""
     out = str(verify_bundle(bundle, None))
-    assert "失败" in out
-    assert "必需检查未执行" in out
+    assert "FAIL" in out
+    assert "required check did not run" in out
 
 
 def test_empty_ca_pem_is_not_a_pass(bundle, tmp_path):
@@ -160,7 +160,7 @@ def test_empty_ca_pem_is_not_a_pass(bundle, tmp_path):
     这时错因是「没有信任根」，不是「链验不过」，要说清楚。"""
     r = verify_bundle(bundle, b"")
     assert r.ok is False
-    assert any("没有解析出任何证书" in e for e in r.errors)
+    assert any("no certificate could be parsed" in e for e in r.errors)
 
 
 def test_cli_json_reports_missing(tmp_path):
@@ -176,4 +176,4 @@ def test_cli_json_reports_missing(tmp_path):
     assert out.returncode == 1
     payload = json.loads(out.stdout)
     assert payload["ok"] is False
-    assert "时间戳/证书链至可信根" in payload["missing"]
+    assert "timestamp/certificate chains to a trusted root" in payload["missing"]
