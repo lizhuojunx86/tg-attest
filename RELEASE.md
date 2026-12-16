@@ -163,7 +163,10 @@ second starts the release against a remote that already has them. Combining them
 up the ability to see CI go green before releasing.
 
 Watch it at
-<https://github.com/lizhuojunx86/tg-attest/actions/workflows/release.yml>.
+<https://github.com/lizhuojunx86/tg-attest/actions/workflows/release.yml>. The run stops twice
+for your approval in that page: once at `preflight-pypi` near the start, and once at `pypi` after
+the TestPyPI verification has passed. Approve both yourself in the Actions UI; see
+[The approval gate on the pypi environment](#the-approval-gate-on-the-pypi-environment).
 
 The version number comes from the tag via setuptools-scm. Do not edit a version anywhere —
 there is no version string in `pyproject.toml` or `__init__.py` to edit, and
@@ -300,8 +303,9 @@ maintainer's explicit authorization for that one run. That was a rehearsal, not 
 Approve at <https://github.com/lizhuojunx86/tg-attest/actions/workflows/release.yml> → the
 waiting run → **Review deployments** → `pypi` → **Approve and deploy**.
 
-Note the ordering this gives you: by the time you are asked to approve, the package has already
-been built, published to TestPyPI, installed from a real index into a clean environment, and
+The first approval, at `preflight-pypi`, comes before anything has been built; it only lets the
+token exchange run. The second is the one that matters. By the time you are asked to approve the
+`pypi` job, the package has already been built, published to TestPyPI, installed from a real index into a clean environment, and
 used to verify a real disclosure bundle. You are approving something that has demonstrated it
 works, not a diff.
 
