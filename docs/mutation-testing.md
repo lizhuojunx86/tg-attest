@@ -126,11 +126,11 @@ failure without catching a single real defect.
 | `problems.append(None)` in `Ledger.verify` (2×) | `problems` non-empty ⇒ tampering still reported. |
 | `verify_bundle`: `if not tr.ok and not r.errors` → `and r.errors` | Defence in depth. The sub-result's failure already propagates through `checks`/`missing`. |
 
-### Cosmetic — formatting and serialisation
+### Cosmetic — formatting and serialization
 
 | Mutant | Result |
 |---|---|
-| `json.dump`: `indent=2` → `3`, `ensure_ascii=False` → `True` (5×) | The verifier re-canonicalises before hashing, so serialisation style cannot affect a verdict. |
+| `json.dump`: `indent=2` → `3`, `ensure_ascii=False` → `True` (5×) | The verifier re-canonicalizes before hashing, so serialization style cannot affect a verdict. |
 | `open(…, encoding="utf-8")` → `encoding=None` (3×) | Would break on a non-UTF-8 locale. Genuine portability concern, not a verification one; the explicit encoding stays. |
 | `_len` / `der_int` / `der_oid` byte-encoding mutants (23×) | Covered indirectly — `tests/test_tsq.py` compares the whole request byte-for-byte against `openssl ts -query`, which kills any mutation that changes the output. These survivors are mutations that produce *identical* bytes for the inputs under test. |
 

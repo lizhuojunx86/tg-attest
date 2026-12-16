@@ -32,7 +32,7 @@ stops.
 ### Editing one record (A2, A3)
 
 Each record's `record_hash` covers every field of its own body. Change any field and the hash no
-longer matches. Covered by `tests/test_tamper.py::test_A_*` — every field is parametrised, because
+longer matches. Covered by `tests/test_tamper.py::test_A_*` — every field is parametrized, because
 "this field doesn't matter" is not a thing that exists in an audit.
 
 ### Editing a record and recomputing its hash (A3)

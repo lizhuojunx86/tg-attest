@@ -168,7 +168,7 @@ The write path runs in your production loop, so it requires nothing but the stan
 
 The verify path runs in an auditor's hands or a nightly job, so it's allowed dependencies. The request encoder is byte-for-byte identical to `openssl ts -query -sha256 -cert`, verified in CI. Signature verification is not hand-rolled.
 
-## License
+## Licence
 
 Apache-2.0. Copyright held by Li Zhuojun.
 

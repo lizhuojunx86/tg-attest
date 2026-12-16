@@ -42,7 +42,7 @@ Verdicts:
 | `verify_bundle` | `bundle.get("tsa_token")` falsy | No token ⇒ error ⇒ fail | fail-closed | Kept |
 | `verify_bundle` | `if not tr.ok and not r.errors` | Belt-and-braces inheritance of the sub-result | fail-closed | Kept (defence in depth; unreachable in practice) |
 | `export_bundle` | `b["epoch"].get("tsa_token")` ⇒ `None` | Silently exported a bundle that can never verify | **fail-open (usability)** | **Fixed** — raises unless `allow_unanchored=True` |
-| `export_bundle` | `json.dump(…, default=str)` | Unserialisable values silently stringified ⇒ hash mismatch months later | **fail-open (silent corruption)** | **Fixed** — removed; now raises `TypeError` |
+| `export_bundle` | `json.dump(…, default=str)` | Unserializable values silently stringified ⇒ hash mismatch months later | **fail-open (silent corruption)** | **Fixed** — removed; now raises `TypeError` |
 
 ## record.py — the write path
 
@@ -126,13 +126,13 @@ which is precisely when nobody is watching.
 at the call site:
 
 1. **What exactly is being committed to** — a byte string, or an object that has to be
-   serialised first? If the latter, the serialisation is part of the commitment and must be
+   serialized first? If the latter, the serialization is part of the commitment and must be
    pinned, not left to a default.
 2. **Is there a parsed/decoded form and an encoded form?** DER vs parsed ASN.1, hex vs bytes,
    base64 vs bytes, `str` vs `bytes`, JSON text vs object. Name which one is hashed. If the
    answer needs a "well, it depends", it is already wrong.
 3. **Can a verifier reach the same bytes from what is published?** If a third party has to
-   guess whether to strip a newline, hex-decode, or re-serialise, they will guess wrong, and
+   guess whether to strip a newline, hex-decode, or re-serialize, they will guess wrong, and
    they will conclude your data is bad rather than their method.
 4. **Does the documented check command produce the committed value?** Not "does it look
    right" — run it and diff it. Anything a reader will copy-paste is part of the interface.
