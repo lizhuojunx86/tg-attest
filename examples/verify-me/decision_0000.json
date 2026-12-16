@@ -73,6 +73,6 @@
       "genTime"
     ],
     "openssl": "openssl ts -reply -in epoch.tsr -token_in -text",
-    "note": "信任根须由验证方独立获得，不得使用本包内提供的任何证书。"
+    "note": "The verifier must obtain the trust root independently. Do not use any certificate supplied with this bundle."
   }
 }

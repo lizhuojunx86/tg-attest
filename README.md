@@ -63,8 +63,9 @@ PASS
   TSA signing time: 2026-08-04T23:35:17+00:00
 
 Conclusion: this record existed in exactly this form before 2026-08-04T23:35:17+00:00.
-            Timestamp signed by State/Province: Bayern, Country: DE, Locality: Wuerzburg, Email Address: busilezas@mailbox.org, Common Name: www.freetsa.org, 2.5.4.13: This certificate digitally signs documents and time stamp requests made using the freetsa.org online services, Organizational Unit: TSA, Organization: Free TSA.
 ```
+
+The real output has one more line, the TSA certificate's subject, omitted here.
 
 Now break it and watch it fail — change one character in the bundle's `output_hash` and run it again. You'll get `✗ record content hash is self-consistent` and exit code 1.
 

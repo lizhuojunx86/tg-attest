@@ -76,6 +76,10 @@ Merkle inclusion proof → `epoch_hash` → TSA `messageImprint` → TSA signatu
 `tests/test_bundle.py` walks an attacker up this ladder one rung at a time, checking that each
 higher layer stops them once they've defeated the one below.
 
+None of these layers covers the bundle's `_verify` block. It is unauthenticated explanatory text,
+outside every hash and signature, and anyone holding the bundle can change it without trace, so a
+verifier must not act on anything it says.
+
 ### Substituting the trust anchor (A1)
 
 The bundle contains no CA certificate, and `test_bundle_carries_no_ca_certificate` enforces that.

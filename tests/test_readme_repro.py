@@ -34,6 +34,26 @@ def test_shipped_bundle_matches_the_fixture():
     否则测试验的和读者验的不是一个东西。"""
     a = json.loads((VERIFY_ME / "decision_0000.json").read_text(encoding="utf-8"))
     b = json.loads((FIXTURES / "decision_0000.json").read_text(encoding="utf-8"))
+
+    # Since 0.3.0 the copy readers open carries the English _verify.note; fixtures/ keeps the
+    # 0.1.0-era bytes as compatibility evidence. _verify is outside every hash and signature.
+    # The two must be identical except for that one field, and that field must differ.
+    def diff_paths(x, y, path=()):
+        if isinstance(x, dict) and isinstance(y, dict):
+            out = []
+            for k in sorted(set(x) | set(y)):
+                if k not in x or k not in y:
+                    out.append(path + (k,))
+                else:
+                    out += diff_paths(x[k], y[k], path + (k,))
+            return out
+        if isinstance(x, list) and isinstance(y, list) and len(x) == len(y):
+            return [p for i, (u, v) in enumerate(zip(x, y, strict=True)) for p in diff_paths(u, v, path + (i,))]
+        return [] if x == y else [path]
+
+    assert diff_paths(a, b) == [("_verify", "note")]
+    assert "trust root independently" in a["_verify"]["note"]
+    a["_verify"]["note"] = b["_verify"]["note"]
     assert a == b
     assert (VERIFY_ME / "freetsa_ca.pem").read_bytes() == \
         (FIXTURES / "freetsa_ca.pem").read_bytes()

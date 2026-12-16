@@ -48,9 +48,14 @@ verification are untouched.
   binding epoch, and unanchored) were verified by both 0.2.2 and 0.3.0 with identical
   results, and an AST comparison against 0.2.2 with all string constants masked showed no
   other code change.
-- The committed bundles in `examples/verify-me/` and `fixtures/` are unchanged byte for
-  byte. Their `_verify.note` predates this release and is still in Chinese; it is outside
-  every hash and signature.
+- `fixtures/decision_0000.json` and `reference/decision_0000.json` are unchanged byte for
+  byte and keep their original Chinese `_verify.note`. `fixtures/` is the evidence that a
+  0.1.0-era bundle still verifies.
+- In `examples/verify-me/decision_0000.json`, the copy the README asks readers to verify,
+  exactly one field changed: `_verify.note` is now in English. `_verify` is outside every
+  hash and signature, so the ten checks, the README digest and `epoch_000.tsr` are all
+  unchanged. `test_shipped_bundle_matches_the_fixture` asserts that this field is the only
+  difference between the two copies.
 
 ### Added
 
@@ -63,10 +68,13 @@ verification are untouched.
 ### Documentation corrections
 
 - `docs/claims-evidence.md` row 7 gave the shipped bundle as 8382 bytes. That is the size of
-  `reference/decision_0000.json`; the copies in `fixtures/` and `examples/verify-me/` are 8410
-  bytes. The README claim ("8 KB") still holds.
-- The README sample output is re-pasted from a real run and now includes the signer line,
-  which the earlier paste had left out.
+  `reference/decision_0000.json`; the copy in `fixtures/` is 8410 bytes, and the one in
+  `examples/verify-me/` is 8434 bytes after the English note. The README claim ("8 KB")
+  still holds.
+- The README sample output is re-pasted from a real run. The last line, the TSA
+  certificate's full subject, is omitted and the README says so.
+- `docs/threat-model.md` now states that the `_verify` block is unauthenticated text that a
+  verifier must not act on.
 - Dates in the README are written in ISO 8601, and existing English text follows Canadian
   spelling (-ize, "licence" as a noun).
 
