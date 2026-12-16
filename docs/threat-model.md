@@ -109,7 +109,7 @@ failure this whole product category is most exposed to.
 
 `record_hash` is computed *after* the fields are assigned. So a record that never received its
 evidence hashes correctly, links correctly, seals correctly, and gets timestamped correctly.
-`Ledger.verify()` returns `[]`. The CLI prints 通过. You end up holding cryptographically
+`Ledger.verify()` returns `[]`. The CLI prints `PASS`. You end up holding cryptographically
 impeccable proof of a record with nothing in it. **No amount of hashing detects this** — hashes
 protect the immutability of content, not its presence.
 

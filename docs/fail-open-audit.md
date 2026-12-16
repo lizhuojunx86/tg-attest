@@ -22,7 +22,7 @@ Verdicts:
 |---|---|---|---|---|
 | `VerifyResult.conclude` | `all(checks.values())` over a runtime dict | Fewer checks ⇒ more likely to pass; `all({})` is `True` | **fail-open** | **Fixed** — replaced by static `TOKEN_REQUIRED_CHECKS` / `BUNDLE_REQUIRED_CHECKS`; a missing entry is now a failure. `test_required_checks.py` |
 | `VerifyResult.conclude` | `errors` ignored in the verdict | Exception mid-parse ⇒ checks that ran all `True` ⇒ pass | **fail-open** | **Fixed** — non-empty `errors` forces `ok=False` |
-| `verify_token` step 6 | `ca_bundle is None` wrote `checks["证书链校验"] = "已跳过…"` | Fabricated a record of a check that never ran | **fail-open (cosmetic)** | **Fixed** — now absent from `checks` and reported in `missing` |
+| `verify_token` step 6 | `ca_bundle is None` wrote a "skipped" placeholder string into `checks` under the chain check's name | Fabricated a record of a check that never ran | **fail-open (cosmetic)** | **Fixed** — now absent from `checks` and reported in `missing` |
 | `verify_token` step 6 | `_load_anchors` returning `[]` | Empty PEM ⇒ chain check runs against zero anchors | fail-closed (returns `False`) | **Improved** — now an explicit error naming the real cause |
 | `verify_token` step 5 | `_HASH.get(algo, hashes.SHA256)` | Unknown algorithm silently treated as SHA-256 | **fail-open** | **Fixed** — unknown algorithm returns `False` |
 | `verify_token` step 5 | `except ValueError: sig_algo = digest_algo` | RFC 5652 §5.3 fallback for unbound-hash signature algorithms | fail-closed (signature still must verify) | Kept — required for DigiCert/Sectigo |

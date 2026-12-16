@@ -85,7 +85,7 @@ no amount of cryptography can compensate for it:
 
 `record_hash` is computed *after* the fields are assigned, so a record that silently lost a field
 hashes correctly, links correctly, seals correctly, and gets timestamped correctly.
-`led.verify()` returns `[]`. The verifier prints 通过. This is the worst failure this library can
+`led.verify()` returns `[]`. The verifier prints `PASS`. This is the worst failure this library can
 have: cryptographically impeccable proof of a record whose content went missing.
 `tests/test_record_fidelity.py` now pins every field, and includes one test that asserts the
 weakness itself so nobody mistakes integrity for correctness.
@@ -109,7 +109,7 @@ weakness itself so nobody mistakes integrity for correctness.
 ### Message text — asserted by meaning, not by spelling
 
 61 mutants change error-message and metadata strings (`"XX…XX"` wrapping, case flips). Tests
-assert on meaningful substrings — `"信任根"`, `"找不到"`, `"没有解析出任何证书"` — rather than exact
+assert on meaningful substrings — `"trust root"`, `"is not in the token"`, `"no certificate could be parsed"` — rather than exact
 text, which is deliberate: pinning full message strings makes every wording improvement a test
 failure without catching a single real defect.
 
@@ -160,7 +160,7 @@ tests were verified to bite by mutating the source by hand and re-running them:
 
 | Hand-applied mutation | Result |
 |---|---|
-| verdict word inverted (prints 通过 when failing) | killed |
+| verdict word inverted (prints `PASS` when failing) | killed |
 | `✗` rendered as `✓` | killed |
 | `missing` entries not displayed | killed |
 | conclusion line printed on failure | killed |

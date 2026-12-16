@@ -12,8 +12,8 @@ Every one of them makes verification report success when it should report failur
 
 | Defect | Effect if you run this code |
 |---|---|
-| `verify_bundle` computes `ok` from `all(checks.values())` | A garbage timestamp token verifies as **通过**. `all({})` is `True`, so a parse failure that produces no checks at all passes. |
-| `si["signature_algorithm"].hash_algo` used unconditionally | DigiCert and Sectigo tokens raise before the signature is ever checked. Combined with the above: **通过**. Two of the three default TSAs were never actually verified. |
+| `verify_bundle` computes `ok` from `all(checks.values())` | A garbage timestamp token verifies as a **pass**. `all({})` is `True`, so a parse failure that produces no checks at all passes. |
+| `si["signature_algorithm"].hash_algo` used unconditionally | DigiCert and Sectigo tokens raise before the signature is ever checked. Combined with the above: a **pass**. Two of the three default TSAs were never actually verified. |
 | `_chain_ok` never checks the leaf certificate's validity | A timestamp generated before its signing certificate was issued, or after it expired, is accepted. |
 | `_HASH.get(algo, hashes.SHA256)` | An unrecognised digest algorithm is silently treated as SHA-256. |
 | Signer lookup falls back to `certs[0]` | When `SignerInfo.sid` matches nothing, verification proceeds against a certificate the signer never claimed. Serial numbers are also compared without the issuer. |
