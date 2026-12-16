@@ -22,15 +22,15 @@ set -euo pipefail
 fail() {
   echo "::error::$1"
   {
-    echo "## ❌ ${INDEX_LABEL} 可信发布尚未配好"
+    echo "## ❌ ${INDEX_LABEL} trusted publishing is not configured"
     echo
     echo "$1"
     echo
-    echo "### 怎么修"
+    echo "### How to fix"
     echo
-    echo "去 **${SETUP_STEP}**，在 <https://${INDEX_HOST}/manage/account/publishing/> 按这些值填："
+    echo "Go to **${SETUP_STEP}** and fill in these values at <https://${INDEX_HOST}/manage/account/publishing/>:"
     echo
-    echo "| 字段 | 值 |"
+    echo "| Field | Value |"
     echo "|---|---|"
     echo "| PyPI Project Name | \`tg-attest\` |"
     echo "| Owner | \`${GITHUB_REPOSITORY%%/*}\` |"
@@ -38,31 +38,31 @@ fail() {
     echo "| Workflow name | \`release.yml\` |"
     echo "| Environment name | \`${ENVIRONMENT_NAME}\` |"
     echo
-    echo "项目还不存在也能配——那叫 pending publisher，首次上传时自动建项目。"
+    echo "This works before the project exists. It is called a pending publisher, and the project is created on the first upload."
     echo
-    echo "配好之后重跑本次 workflow 即可，**不需要重新打 tag**：没有任何东西被发布出去。"
+    echo "Once configured, re-run this workflow. **No new tag is needed**: nothing was published."
   } >> "$GITHUB_STEP_SUMMARY"
   exit 1
 }
 
 # id-token: write 没给的话，这两个变量根本不存在
 if [ -z "${ACTIONS_ID_TOKEN_REQUEST_URL:-}" ] || [ -z "${ACTIONS_ID_TOKEN_REQUEST_TOKEN:-}" ]; then
-  fail "这个 job 拿不到 OIDC 令牌请求端点，说明缺少 \`permissions: id-token: write\`。"
+  fail "This job has no OIDC token request endpoint, so \`permissions: id-token: write\` is missing."
 fi
 
-echo "查询 ${INDEX_LABEL} 期望的 audience…"
+echo "Asking ${INDEX_LABEL} for the expected audience…"
 AUDIENCE=$(curl -sS --fail-with-body "https://${INDEX_HOST}/_/oidc/audience" \
            | python3 -c 'import json,sys; print(json.load(sys.stdin)["audience"])') \
-  || fail "取不到 ${INDEX_LABEL} 的 audience，可能是索引临时不可用。"
+  || fail "Could not get the ${INDEX_LABEL} audience; the index may be temporarily unavailable."
 echo "  audience = ${AUDIENCE}"
 
-echo "向 GitHub 申请 OIDC 身份令牌…"
+echo "Requesting an OIDC identity token from GitHub…"
 OIDC=$(curl -sS --fail-with-body \
         -H "Authorization: bearer ${ACTIONS_ID_TOKEN_REQUEST_TOKEN}" \
         "${ACTIONS_ID_TOKEN_REQUEST_URL}&audience=${AUDIENCE}" \
        | python3 -c 'import json,sys; print(json.load(sys.stdin)["value"])') \
-  || fail "GitHub 没有签发 OIDC 令牌。"
-echo "  已拿到身份令牌"
+  || fail "GitHub did not issue an OIDC token."
+echo "  Identity token received"
 
 # 把声明打出来，配错时一眼能看出是哪一项对不上
 python3 - "$OIDC" <<'PY'
@@ -70,13 +70,13 @@ import base64, json, sys
 payload = sys.argv[1].split(".")[1]
 payload += "=" * (-len(payload) % 4)
 c = json.loads(base64.urlsafe_b64decode(payload))
-print("  令牌声明：")
+print("  Token claims:")
 for k in ("repository", "workflow_ref", "environment", "ref", "sub"):
     if k in c:
         print(f"    {k} = {c[k]}")
 PY
 
-echo "拿它去 ${INDEX_LABEL} 换上传令牌…"
+echo "Exchanging it with ${INDEX_LABEL} for an upload token…"
 HTTP=$(curl -sS -o /tmp/mint.json -w '%{http_code}' \
         -X POST "https://${INDEX_HOST}/_/oidc/mint-token" \
         -H 'Content-Type: application/json' \
@@ -93,9 +93,9 @@ try:
     if isinstance(m, dict): m = m.get("errors") or m
     print(str(m)[:400])
 except Exception:
-    print("（响应不是 JSON）")
+    print("(response is not JSON)")
 ')
-  fail "${INDEX_LABEL} 拒绝了这个身份令牌（HTTP ${HTTP}）：${DETAIL}"
+  fail "${INDEX_LABEL} rejected the identity token (HTTP ${HTTP}): ${DETAIL}"
 fi
 
 # 令牌到手即丢，绝不打印——它能上传。
@@ -103,14 +103,14 @@ python3 -c '
 import json, sys
 d = json.load(open("/tmp/mint.json"))
 if not d.get("token"):
-    sys.exit("::error::mint-token 返回 200 但没有令牌")
-print("  换到上传令牌，长度", len(d["token"]), "，随即丢弃")
+    sys.exit("::error::mint-token returned 200 but no token")
+print("  Upload token obtained, length", len(d["token"]), "- discarded immediately")
 '
 rm -f /tmp/mint.json
 
-echo "✅ ${INDEX_LABEL} 可信发布已配好"
+echo "✅ ${INDEX_LABEL} trusted publishing is configured"
 {
-  echo "### ✅ ${INDEX_LABEL} 可信发布已验证"
+  echo "### ✅ ${INDEX_LABEL} trusted publishing verified"
   echo
-  echo "environment \`${ENVIRONMENT_NAME}\` 成功换到上传令牌，未上传任何内容。"
+  echo "Environment \`${ENVIRONMENT_NAME}\` obtained an upload token. Nothing was uploaded."
 } >> "$GITHUB_STEP_SUMMARY"

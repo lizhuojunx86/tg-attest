@@ -34,7 +34,7 @@ def build_ledger() -> Ledger:
             actor={"type": "agent", "id": "alpha-v2/pead"},
             model={"provider": "anthropic", "id": "claude-opus-5",
                    "version": "2026-06", "params_hash": "cfg-a1b2"},
-            inputs={"question": f"{tic} 财报后仓位决策"},
+            inputs={"question": f"{tic} post-earnings position decision"},
             output={"action": act, "size_bps": 40},
             evidence=[EvidenceRef.of(
                 f"fmp:earnings:{tic}:FY2026Q1",
@@ -52,7 +52,7 @@ def build_ledger() -> Ledger:
 
 def main(outdir: Path) -> int:
     # --- 1. 写入决策 -------------------------------------------------------
-    print("【1】写入决策")
+    print("[1] Write decisions")
     led = build_ledger()
     for r in led._records:
         print(f"  seq={r.seq} {r.labels['ticker']:5} "
@@ -64,17 +64,17 @@ def main(outdir: Path) -> int:
         led.append(actor={"type": "agent", "id": "alpha-v2/pead"},
                    model={"provider": "anthropic", "id": "claude-opus-5",
                           "version": "2026-06", "params_hash": "cfg-a1b2"},
-                   inputs={"question": "忘了传证据"}, output={"action": "BUY"},
+                   inputs={"question": "forgot to pass evidence"}, output={"action": "BUY"},
                    profile="eu-ai-act")
     except ProfileViolation as e:
-        print(f"  ✗ 少传证据被拒绝：{e}")
-        print("    没有这一步，你会得到一条哈希、链、时间戳全部完美的空记录。")
+        print(f"  ✗ missing evidence rejected: {e}")
+        print("    Without this step you would get an empty record with a perfect hash, chain and timestamp.")
 
     # --- 2. 封存 + 外部锚定 ------------------------------------------------
-    print("\n【2】封存 epoch 并向 TSA 锚定")
+    print("\n[2] Seal the epoch and anchor it with a TSA")
     seal = led.seal_epoch()
     print(f"  merkle_root = {seal.merkle_root[:24]}…")
-    print(f"  epoch_hash  = {seal.epoch_hash()[:24]}…  ← 提交给 TSA 的就是这个")
+    print(f"  epoch_hash  = {seal.epoch_hash()[:24]}…  <- this is what goes to the TSA")
 
     queue = AnchorQueue()
     queue.enqueue(seal.epoch_id, seal.epoch_hash())
@@ -90,25 +90,25 @@ def main(outdir: Path) -> int:
         led.attach_anchor(anchor)
         assert led._epochs[0].epoch_hash() == seal.epoch_hash()
 
-        print(f"  {anchor.tsa_url} 签发，{len(anchor.token_bytes())} 字节 → {tsr.name}")
-        print("  审计方可直接执行（无需安装 tg-attest）：")
+        print(f"  issued by {anchor.tsa_url}, {len(anchor.token_bytes())} bytes -> {tsr.name}")
+        print("  An auditor can run this directly (no tg-attest install needed):")
         print(f"    openssl ts -reply -in {tsr.name} -token_in -text")
     else:
-        print(f"  锚定失败，已留在队列等下轮：{anchor.error if anchor else 'no tsa'}")
-        print("  TSA 不可用不阻塞决策路径——这是刻意的降级行为。")
+        print(f"  anchoring failed; left in the queue for the next round: {anchor.error if anchor else 'no tsa'}")
+        print("  An unavailable TSA does not block the decision path. This degradation is deliberate.")
 
     # --- 3. 选择性披露 -----------------------------------------------------
-    print("\n【3】只出示 seq=0 这一条，不暴露另外两条")
+    print("\n[3] Disclose only seq=0, without exposing the other two")
     bundle = led.disclose(0)
-    print(f"  bundle 体积 = {len(json.dumps(bundle, default=str))} 字节，"
-          f"证明路径 {len(bundle['proof'])} 层")
-    print(f"  第三方独立校验 = {Ledger.verify_disclosure(bundle)}")
+    print(f"  bundle size = {len(json.dumps(bundle, default=str))} bytes, "
+          f"proof path {len(bundle['proof'])} levels")
+    print(f"  independent third-party check = {Ledger.verify_disclosure(bundle)}")
     blob = json.dumps(bundle, default=str)
     assert "MSFT" not in blob and "NVDA" not in blob
-    print("  另外两条决策的内容与哈希均未出现在其中。")
+    print("  Neither the content nor the hashes of the other two decisions appear in it.")
 
     # --- 4. 篡改检测 -------------------------------------------------------
-    print("\n【4】把 NVDA 的 HOLD 改成 BUY，并顺手重算 record_hash")
+    print("\n[4] Change NVDA from HOLD to BUY, and recompute record_hash too")
     bad = asdict(led._records[2])
     ev, gt = led._records[2].evidence, led._records[2].gates
     bad["output_hash"] = hash_obj({"action": "BUY", "size_bps": 40})
@@ -118,14 +118,14 @@ def main(outdir: Path) -> int:
                                         "record_hash": tmp.compute_hash()})
     for p in led.verify():
         print("  ✗", p)
-    print("  注意：改的是最后一条，后面没有记录，所以前向链完好无损。")
-    print("  单条自校验也被绕过了。唯一抓住它的是已封存的 Merkle 根——")
-    print("  而那个根已被 TSA 签名，篡改者无法重建。这就是锚定买到的东西。")
+    print("  Note: this is the last record, so nothing follows it and the forward chain is intact.")
+    print("  Its own hash check is bypassed too. Only the sealed Merkle root catches it,")
+    print("  and the TSA has signed that root, so the tamperer cannot rebuild it. That is what anchoring buys.")
 
     # --- 5. 导出披露包 -----------------------------------------------------
-    print("\n【5】导出自包含披露包，交给审计方独立验证")
+    print("\n[5] Export a self-contained disclosure bundle for independent verification")
     if not (anchor and anchor.ok):
-        print("  跳过：本轮没拿到时间戳。")
+        print("  Skipped: no timestamp this round.")
         return 1
 
     led2 = build_ledger()          # 干净的一份，上面那份已被篡改
@@ -134,16 +134,16 @@ def main(outdir: Path) -> int:
     q2.enqueue(s2.epoch_id, s2.epoch_hash())
     a2 = q2.flush(timeout=15)
     if not (a2 and a2.ok):
-        print(f"  锚定失败：{a2.error if a2 else 'no tsa'}")
+        print(f"  anchoring failed: {a2.error if a2 else 'no tsa'}")
         return 1
 
     led2.attach_anchor(a2)
     path = outdir / "decision_0000.json"
     export_bundle(led2, 0, str(path))
-    print(f"  {path} — {path.stat().st_size} 字节，自包含")
-    print("  包内不含任何 CA 证书：信任根必须由验证方独立获得。")
-    print("  审计方执行：")
-    print(f"    python -m tg_attest.cli {path.name} --ca <自行取得的信任根>")
+    print(f"  {path}: {path.stat().st_size} bytes, self-contained")
+    print("  The bundle contains no CA certificate: the verifier must obtain the trust root independently.")
+    print("  The auditor runs:")
+    print(f"    python -m tg_attest.cli {path.name} --ca <trust root you obtained yourself>")
     return 0
 
 
@@ -153,5 +153,5 @@ if __name__ == "__main__":
         d.mkdir(parents=True, exist_ok=True)
         sys.exit(main(d))
     with tempfile.TemporaryDirectory() as tmp:
-        print(f"（输出目录 {tmp}，传一个路径参数可以指定别处）\n")
+        print(f"(output directory {tmp}; pass a path argument to use another)\n")
         sys.exit(main(Path(tmp)))

@@ -24,7 +24,7 @@ on:
   workflow_dispatch:
     inputs:
       dry_run:
-        description: "彩排：走到 TestPyPI 验证为止，不发 PyPI、不建 Release"
+        description: "Rehearsal: run up to the TestPyPI verification; no PyPI upload, no Release"
         type: boolean
         default: true
 
@@ -49,21 +49,21 @@ jobs:
           # tag 推送一律是正式发布；手动触发看输入，默认彩排。
           if [ "${{ github.event_name }}" = "push" ]; then
             echo "dry_run=false" >> "$GITHUB_OUTPUT"
-            echo "模式：正式发布（由 tag ${GITHUB_REF_NAME} 触发）"
+            echo "Mode: release (triggered by tag ${GITHUB_REF_NAME})"
           else
             echo "dry_run=${{ inputs.dry_run }}" >> "$GITHUB_OUTPUT"
-            echo "模式：${{ inputs.dry_run && '彩排（dry run）' || '正式发布（手动触发）' }}"
+            echo "Mode: ${{ inputs.dry_run && 'rehearsal (dry run)' || 'release (manual trigger)' }}"
           fi
 
       - name: Summarise the mode
         run: |
           {
-            echo "## 发布模式"
+            echo "## Release mode"
             echo
             if [ "${{ steps.mode.outputs.dry_run }}" = "true" ]; then
-              echo "**彩排** — 走到 TestPyPI 验证为止，不会碰正式 PyPI，不会建 Release。"
+              echo "**Rehearsal**: runs up to the TestPyPI verification. PyPI is not touched and no Release is created."
             else
-              echo "**正式发布** — 全部检查通过后会发到 PyPI 并建 GitHub Release。"
+              echo "**Release**: once every check passes, publishes to PyPI and creates the GitHub Release."
             fi
           } >> "$GITHUB_STEP_SUMMARY"
 
@@ -89,7 +89,7 @@ jobs:
         env:
           INDEX_HOST: test.pypi.org
           INDEX_LABEL: TestPyPI
-          SETUP_STEP: "RELEASE.md 第 4 步（TestPyPI pending publisher）"
+          SETUP_STEP: "RELEASE.md step 4 (TestPyPI pending publisher)"
           ENVIRONMENT_NAME: testpypi
         run: bash .github/scripts/check-trusted-publisher.sh
 
@@ -109,7 +109,7 @@ jobs:
         env:
           INDEX_HOST: pypi.org
           INDEX_LABEL: PyPI
-          SETUP_STEP: "RELEASE.md 第 3 步（PyPI pending publisher）"
+          SETUP_STEP: "RELEASE.md step 3 (PyPI pending publisher)"
           ENVIRONMENT_NAME: pypi
         run: bash .github/scripts/check-trusted-publisher.sh
 
@@ -151,12 +151,12 @@ jobs:
             [ "${{ github.event_name }}" = "workflow_dispatch" ] && TAG=$(git describe --tags --abbrev=0)
             case "$TAG" in
               v[0-9]*.[0-9]*.[0-9]*) ;;
-              *) echo "::error::tag 形式不对：$TAG（应为 vX.Y.Z）"; exit 1 ;;
+              *) echo "::error::malformed tag: $TAG (expected vX.Y.Z)"; exit 1 ;;
             esac
             VERSION="${TAG#v}"
           fi
           echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
-          echo "版本：${VERSION}"
+          echo "Version: ${VERSION}"
 
       - name: Extract the CHANGELOG section for this version
         env:
@@ -172,21 +172,21 @@ jobs:
               # 彩排版本不会有自己的小节，改为确认 Unreleased 在，
               # 否则下一次改动没地方记，发布时就得临时补，临时补的不会准。
               if not re.search(r"^## \[Unreleased\]", text, re.MULTILINE):
-                  raise SystemExit("::error::CHANGELOG.md 缺少 [Unreleased] 小节")
+                  raise SystemExit("::error::CHANGELOG.md has no [Unreleased] section")
               pathlib.Path("RELEASE_NOTES.md").write_text(
-                  f"彩排构建 {version}，不对应任何发布。\n", encoding="utf-8")
-              print("彩排：跳过版本小节检查，只确认 Unreleased 在")
+                  f"Rehearsal build {version}; not a release.\n", encoding="utf-8")
+              print("Rehearsal: version section check skipped; [Unreleased] is present")
               raise SystemExit(0)
 
           m = re.search(rf"^## \[{re.escape(version)}\].*?$(.*?)(?=^## \[|\Z)",
                         text, re.MULTILINE | re.DOTALL)
           if not m or len(m.group(1).strip()) < 80:
               raise SystemExit(
-                  f"::error::CHANGELOG.md 里没有 {version} 的小节，或内容为空。"
-                  " 发布说明就是从这一节来的，不能发一个没有说明的版本。")
+                  f"::error::CHANGELOG.md has no section for {version}, or it is empty."
+                  " The release notes come from that section; a version without notes is not shipped.")
           pathlib.Path("RELEASE_NOTES.md").write_text(m.group(1).strip() + "\n",
                                                       encoding="utf-8")
-          print(f"抽到 {len(m.group(1).strip())} 字符的发布说明")
+          print(f"Extracted {len(m.group(1).strip())} characters of release notes")
           PY
 
       - uses: actions/upload-artifact@v4
@@ -220,7 +220,7 @@ jobs:
           # 版本而 PyPI 拒收它，所以显式指定。正式发布不干预，让它从 tag 推。
           if [ "$DRY_RUN" = "true" ]; then
             export SETUPTOOLS_SCM_PRETEND_VERSION="$VERSION"
-            echo "彩排：固定版本为 $VERSION"
+            echo "Rehearsal: version pinned to $VERSION"
           fi
           python -m build
 
@@ -228,17 +228,17 @@ jobs:
         run: |
           EXPECTED="${{ needs.checks.outputs.version }}"
           test -f "dist/tg_attest-${EXPECTED}.tar.gz" \
-            || { echo "::error::没有构建出 tg_attest-${EXPECTED}.tar.gz"; ls dist; exit 1; }
+            || { echo "::error::tg_attest-${EXPECTED}.tar.gz was not built"; ls dist; exit 1; }
           test -f "dist/tg_attest-${EXPECTED}-py3-none-any.whl" \
-            || { echo "::error::没有构建出 ${EXPECTED} 的 wheel"; ls dist; exit 1; }
-          echo "版本一致：${EXPECTED}"
+            || { echo "::error::no wheel was built for ${EXPECTED}"; ls dist; exit 1; }
+          echo "Version matches: ${EXPECTED}"
 
       - run: python -m twine check dist/*
 
       - name: reference/ must not be in the distribution
         run: |
           if tar tzf dist/*.tar.gz | grep -q "reference/"; then
-            echo "::error::参考实现含已知 fail-open 缺陷，不能进发布包"
+            echo "::error::the reference implementation has known fail-open defects and must not ship"
             exit 1
           fi
 
@@ -249,9 +249,9 @@ jobs:
                    examples/verify-me/epoch_000.tsr \
                    tests/conftest.py fixtures/decision_0000.json; do
             tar tzf dist/*.tar.gz | grep -q "$f" \
-              || { echo "::error::sdist 里缺少 $f"; exit 1; }
+              || { echo "::error::sdist is missing $f"; exit 1; }
           done
-          echo "sdist 自带复现材料与可运行的测试套件"
+          echo "sdist carries the reproduction material and a runnable test suite"
 
       - uses: actions/upload-artifact@v4
         with:
@@ -314,14 +314,14 @@ jobs:
                  --index-url https://test.pypi.org/simple/ \
                  --extra-index-url https://pypi.org/simple/ \
                  "tg-attest[tsa]==${VERSION}"; then
-              echo "第 $i 次尝试装上了"
+              echo "Installed on attempt $i"
               break
             fi
             if [ "$i" = "8" ]; then
-              echo "::error::TestPyPI 上装不到 ${VERSION}，中止发布"
+              echo "::error::could not install ${VERSION} from TestPyPI; release aborted"
               exit 1
             fi
-            echo "索引还没传播开，等 15 秒重试（第 $i 次）"
+            echo "Index not propagated yet; retrying in 15 seconds (attempt $i)"
             sleep 15
           done
 
@@ -329,8 +329,8 @@ jobs:
         run: |
           GOT=$(/tmp/clean/bin/python -c "import tg_attest; print(tg_attest.__version__)")
           test "$GOT" = "${{ needs.checks.outputs.version }}" \
-            || { echo "::error::装上的是 $GOT，期望 ${{ needs.checks.outputs.version }}"; exit 1; }
-          echo "装上的版本：$GOT"
+            || { echo "::error::installed $GOT, expected ${{ needs.checks.outputs.version }}"; exit 1; }
+          echo "Installed version: $GOT"
 
       # README「Verify it yourself」第二条：完整链条
       - name: Repro command 2 — CLI verifies the shipped bundle
@@ -357,7 +357,7 @@ jobs:
           json.dump(b, open("tampered.json", "w"), ensure_ascii=False)
           PY
           if /tmp/clean/bin/python -m tg_attest.cli tampered.json --ca freetsa_ca.pem; then
-            echo "::error::被篡改的包竟然验过了，中止发布"
+            echo "::error::the tampered bundle verified; release aborted"
             exit 1
           fi
 
@@ -365,7 +365,7 @@ jobs:
         working-directory: examples/verify-me
         run: |
           if /tmp/clean/bin/python -m tg_attest.cli decision_0000.json; then
-            echo "::error::没有信任根却判了通过，中止发布"
+            echo "::error::passed without a trust root; release aborted"
             exit 1
           fi
 
@@ -381,7 +381,7 @@ jobs:
           import importlib.util, sys
           for m in ("asn1crypto", "cryptography"):
               if importlib.util.find_spec(m) is not None:
-                  sys.exit(f"::error::{m} 被意外拉进了核心依赖")
+                  sys.exit(f"::error::{m} was unexpectedly pulled into the core dependencies")
           from tg_attest import Ledger, EvidenceRef, GateVerdict
           led = Ledger()
           led.append(actor={"type": "agent", "id": "a"},
@@ -393,7 +393,7 @@ jobs:
                      profile="eu-ai-act")
           led.seal_epoch()
           assert led.verify() == []
-          print("零依赖写入路径在真实安装环境下跑通")
+          print("Zero-dependency write path works in a real install")
           PY
 
   # =====================================================================
@@ -406,20 +406,20 @@ jobs:
     steps:
       - run: |
           {
-            echo "## 彩排通过"
+            echo "## Rehearsal passed"
             echo
-            echo "整条发布路径已跑通，正式 PyPI 未被触碰。"
+            echo "The whole release path ran. PyPI was not touched."
             echo
-            echo "| 环节 | 结果 |"
+            echo "| Stage | Result |"
             echo "|---|---|"
-            echo "| PyPI 可信发布配置 | 已验证（成功换到上传令牌） |"
-            echo "| TestPyPI 可信发布配置 | 已验证 |"
-            echo "| 完整 CI 矩阵 | 通过 |"
-            echo "| 构建与包内容检查 | 通过 |"
-            echo "| 发到 TestPyPI | \`${{ needs.checks.outputs.version }}\` |"
-            echo "| 从 TestPyPI 装回并验证出厂披露包 | 通过（3.11 与 3.13） |"
+            echo "| PyPI trusted publishing configuration | verified (upload token obtained) |"
+            echo "| TestPyPI trusted publishing configuration | verified |"
+            echo "| Full CI matrix | passed |"
+            echo "| Build and package content checks | passed |"
+            echo "| Published to TestPyPI | \`${{ needs.checks.outputs.version }}\` |"
+            echo "| Installed from TestPyPI, shipped bundle verified | passed (3.11 and 3.13) |"
             echo
-            echo "可以正式发布了："
+            echo "Ready to release:"
             echo '```bash'
             echo "git tag -a vX.Y.Z -m \"tg-attest X.Y.Z\""
             echo "git push origin vX.Y.Z"
@@ -480,15 +480,15 @@ jobs:
             echo
             echo "---"
             echo
-            echo "已发布到 PyPI，附带 PEP 740 来源证明（attestations）。验证："
+            echo "Published to PyPI with PEP 740 attestations. To check:"
             echo '```bash'
             echo "pip install tg-attest[tsa]==${VERSION}"
             echo "pip download tg-attest==${VERSION} --no-deps"
-            echo "# 来源证明可在 https://pypi.org/project/tg-attest/${VERSION}/#files 查看"
+            echo "# attestations are shown at https://pypi.org/project/tg-attest/${VERSION}/#files"
             echo '```'
             echo
-            echo "不装任何东西就验证本项目自己的出厂披露包，见 README 的 "
-            echo "[Verify it yourself](https://github.com/${GITHUB_REPOSITORY}#verify-it-yourself-in-about-30-seconds)。"
+            echo "To verify this project's own shipped disclosure bundle without installing anything, see "
+            echo "[Verify it yourself](https://github.com/${GITHUB_REPOSITORY}#verify-it-yourself-in-about-30-seconds) in the README."
           } > body.md
 
           gh release create "v${VERSION}" \

@@ -62,7 +62,7 @@ jobs:
         run: |
           python -m pytest tests/test_tsq.py -v -rs 2>&1 | tee out.txt
           if grep -q "SKIPPED" out.txt; then
-            echo "::error::TSQ 测试被跳过了，逐字节比对没有真的执行"
+            echo "::error::TSQ tests were skipped; the byte-for-byte comparison did not run"
             exit 1
           fi
 
@@ -79,7 +79,7 @@ jobs:
             tests/test_chain_synthetic.py \
             tests/test_cli_output.py 2>&1 | tee fc.txt
           if grep -q "SKIPPED" fc.txt; then
-            echo "::error::fail-closed 测试里有被跳过的"
+            echo "::error::some fail-closed tests were skipped"
             exit 1
           fi
 
@@ -112,8 +112,8 @@ jobs:
           import importlib.util, sys
           for m in ("asn1crypto", "cryptography"):
               if importlib.util.find_spec(m) is not None:
-                  sys.exit(f"{m} 意外存在，这个 job 什么也没证明")
-          print("确认：asn1crypto 与 cryptography 都不在环境里")
+                  sys.exit(f"{m} is unexpectedly present; this job proves nothing")
+          print("Confirmed: neither asn1crypto nor cryptography is installed")
           PY
 
       - name: Write-path modules must import
@@ -146,7 +146,7 @@ jobs:
           q = AnchorQueue()
           q.enqueue(seal.epoch_id, seal.epoch_hash())
           assert build_tsq(bytes.fromhex(seal.epoch_hash()))[0] == 0x30
-          print("零依赖写入路径跑通")
+          print("Zero-dependency write path works")
           PY
 
       - name: The verify path must fail with a useful message
@@ -157,9 +157,9 @@ jobs:
               tg_attest.verify_bundle
           except ImportError as e:
               assert "tg-attest[tsa]" in str(e), str(e)
-              print("验证路径给出了可照做的提示")
+              print("The verification path gave actionable guidance")
           else:
-              raise SystemExit("零依赖环境下 verify_bundle 不该可用")
+              raise SystemExit("verify_bundle must not be usable in a zero-dependency environment")
           PY
 
   build:
@@ -192,7 +192,7 @@ jobs:
       - name: reference/ must not be in the distribution
         run: |
           if tar tzf dist/*.tar.gz | grep -q "reference/"; then
-            echo "::error::参考实现含已知 fail-open 缺陷，不能进发布包"
+            echo "::error::the reference implementation has known fail-open defects and must not ship"
             exit 1
           fi
           echo "reference/ excluded, as intended"

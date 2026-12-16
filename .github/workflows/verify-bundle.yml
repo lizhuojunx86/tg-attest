@@ -50,7 +50,7 @@ jobs:
         run: |
           if openssl ts -verify -digest $(printf 'ab%.0s' {1..32}) \
                -in epoch_000.tsr -token_in -CAfile freetsa_ca.pem 2>/dev/null; then
-            echo "::error::错误的 digest 竟然验过了"
+            echo "::error::a wrong digest verified"
             exit 1
           fi
           echo "wrong digest rejected, as it should be"
@@ -74,7 +74,7 @@ jobs:
           json.dump(b, open("tampered.json", "w"), ensure_ascii=False)
           PY
           if python -m tg_attest.cli tampered.json --ca freetsa_ca.pem; then
-            echo "::error::被篡改的包竟然验过了"
+            echo "::error::the tampered bundle verified"
             exit 1
           fi
           echo "tampered bundle rejected, exit code 1, as documented"
@@ -83,7 +83,7 @@ jobs:
         working-directory: examples/verify-me
         run: |
           if python -m tg_attest.cli decision_0000.json; then
-            echo "::error::没有信任根却判了通过"
+            echo "::error::passed without a trust root"
             exit 1
           fi
           echo "no trust root, no pass"
