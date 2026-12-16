@@ -16,7 +16,7 @@ readme = "README.md"
 requires-python = ">=3.11"
 license = "Apache-2.0"
 license-files = ["LICENSE"]
-authors = [{ name = "Li Zhuojun" }]
+authors = [{ name = "Zhuojun Li" }]
 keywords = ["audit", "compliance", "eu-ai-act", "rfc3161", "timestamp", "merkle", "provenance"]
 classifiers = [
     "Development Status :: 3 - Alpha",

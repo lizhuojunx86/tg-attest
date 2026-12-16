@@ -171,7 +171,7 @@ The verify path runs in an auditor's hands or a nightly job, so it's allowed dep
 
 ## Licence
 
-Apache-2.0. Copyright held by Li Zhuojun.
+Apache-2.0. Copyright held by Zhuojun Li.
 
 ## Status
 
@@ -179,4 +179,4 @@ v0.2. Working end to end against three live TSAs, with qualified-status verdicts
 
 If you're working through Article 12 and I got something wrong, open an issue. I'd rather be corrected early.
 
-Li Zhuojun
+Zhuojun Li
